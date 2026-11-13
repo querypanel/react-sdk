@@ -13,9 +13,12 @@ export type ChartRowsEditor = {
   onChange(callback: () => void): (() => void) | void;
 };
 
-/** The query a row holds for a block: a stored chart runs this, so it must follow the block. */
+/**
+ * The query a row holds for a block: a stored chart runs this, so it must follow the block.
+ * Params count too: a date range change can swap param values only, keeping the SQL.
+ */
 const querySignature = (props: Record<string, unknown>) =>
-  `${typeof props.sql === "string" ? props.sql : ""}\u0000${typeof props.queryId === "string" ? props.queryId : ""}`;
+  [props.sql, props.sqlParams, props.queryId].map((value) => (typeof value === "string" ? value : "")).join("\u0000");
 
 /**
  * Keeps chart blocks and their dashboard chart rows (sdk_charts) in step:

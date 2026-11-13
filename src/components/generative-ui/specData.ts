@@ -435,6 +435,17 @@ export function getJsonRenderTitle(spec: unknown) {
   return undefined;
 }
 
+/**
+ * True when the spec carries a run's rows, even none: a modify that matched no rows sets an
+ * empty `data` / `rows`, while a stored (stripped) spec has no such prop at all.
+ */
+export function hasJsonRenderRowsProp(spec: unknown) {
+  const root = getRootElement((spec ?? {}) as JsonRenderSpec);
+  const props = root?.element.props as Record<string, unknown> | undefined;
+  if (!root || !props || typeof props !== "object") return false;
+  return Array.isArray(root.element.type === "DataTable" ? props.rows : props.data);
+}
+
 export function hasInlineJsonRenderData(spec: unknown) {
   const root = getRootElement((spec ?? {}) as JsonRenderSpec);
   if (!root || !root.element.props || typeof root.element.props !== "object") {

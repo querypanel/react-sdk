@@ -128,7 +128,8 @@ export function createChartBlockSpec({
             }
             return {
               spec: rawSpec,
-              embeddedData: Array.isArray(rawSpec.data) ? rawSpec.data : [],
+              // Rows of a run, even none (a modify that matched nothing); a stored spec has no `data`.
+              embeddedData: Array.isArray(rawSpec.data) ? rawSpec.data : null,
             };
           } catch (err) {
             setLoadError(err instanceof Error ? err.message : "Invalid chart spec");
@@ -244,7 +245,7 @@ export function createChartBlockSpec({
         useEffect(() => {
           if (!parsedSpec) return;
           setRefreshed(false);
-          if (Array.isArray(parsedSpec.embeddedData) && parsedSpec.embeddedData.length > 0) {
+          if (parsedSpec.embeddedData) {
             setData(parsedSpec.embeddedData);
             setLastUpdated(Date.now());
             return;
@@ -270,10 +271,8 @@ export function createChartBlockSpec({
           props.block.props.tenantId,
         ]);
 
-        const hasEmbeddedData =
-          Array.isArray(parsedSpec?.embeddedData) && parsedSpec.embeddedData.length > 0;
-        const effectiveData =
-          hasEmbeddedData && parsedSpec && !refreshed ? parsedSpec.embeddedData : (data ?? []);
+        const embeddedData = parsedSpec?.embeddedData;
+        const effectiveData = embeddedData && !refreshed ? embeddedData : (data ?? []);
 
         const error = modify.error || loadError;
 
@@ -298,7 +297,7 @@ export function createChartBlockSpec({
           );
         }
 
-        if (isLoading && !hasEmbeddedData && !data) {
+        if (isLoading && !embeddedData && !data) {
           return (
             <div
               style={{

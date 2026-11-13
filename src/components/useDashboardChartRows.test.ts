@@ -69,6 +69,23 @@ describe("createChartRowSync", () => {
     expect(calls).toContain("PUT /api/dashboards/d1/charts/row-1");
   });
 
+  it("updates the row when only the params changed (a date range change keeps the SQL)", async () => {
+    const dated = { ...row, sql_params: [{ name: "start_date", value: "2026-01-01" }] };
+    const calls = mockApi([dated]);
+    const editor = fakeEditor([stored()]);
+    // Its own dashboard, so the list is not the one an earlier test cached.
+    const datedClient = chartsClientFor({ apiBaseUrl: "", dashboardId: "d2", headers: {} })!;
+    const sync = createChartRowSync(editor, () => datedClient);
+    await sync.load();
+    expect(JSON.parse(editor.document[0]!.props.sqlParams as string)).toEqual({ "1": "2026-01-01", start_date: "2026-01-01" });
+
+    editor.document[0]!.props = { ...editor.document[0]!.props, sqlParams: '{"1":"2026-06-01","start_date":"2026-06-01"}' };
+    sync.changed();
+    await flushPromises();
+
+    expect(calls).toContain("PUT /api/dashboards/d2/charts/row-1");
+  });
+
   it("does not watch blocks without a row; flush gives them one and starts watching", async () => {
     const calls = mockApi([]);
     const unsaved: Block = {

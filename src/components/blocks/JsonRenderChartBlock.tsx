@@ -10,6 +10,7 @@ import { PersistedSpecRenderer } from "../generative-ui/PersistedSpecRenderer";
 import {
   getRootElement,
   hasInlineJsonRenderData,
+  hasJsonRenderRowsProp,
   hydrateSpecRows,
   injectRowsIntoJsonRenderSpec,
   withJsonRenderResultId,
@@ -260,6 +261,9 @@ export function createJsonRenderChartBlockSpec({
           payload: sqlPayload,
           headers,
         });
+        // The rows a block shows belong to its query, params included: a stored block's request
+        // (chart_id) stays the same when a date range change swaps its params.
+        const rowsKey = `${sqlRequestKey}\u0000${props.block.props.sql ?? ""}\u0000${props.block.props.sqlParams ?? ""}`;
 
         /** Runs the block's SQL. `force` (map refresh) bypasses the 60 s block cache. */
         const fetchRows = async (force: boolean, isCancelled: () => boolean = () => false) => {
@@ -278,7 +282,7 @@ export function createJsonRenderChartBlockSpec({
             });
 
             if (!isCancelled()) {
-              lastSqlFetchKeyRef.current = sqlRequestKey;
+              lastSqlFetchKeyRef.current = rowsKey;
               setLastUpdated(Date.now());
               setHydratedSpec(hydrateSpecRows(parsedSpec, rows, fields));
             }
@@ -307,7 +311,7 @@ export function createJsonRenderChartBlockSpec({
 
           // Same SQL/params: reuse hydrated rows onto a possibly type-swapped spec.
           // Do this before trusting inline data so chart-type swaps still work.
-          if (!isMap && lastSqlFetchKeyRef.current === sqlRequestKey) {
+          if (!isMap && lastSqlFetchKeyRef.current === rowsKey) {
             setHydratedSpec((prev: unknown) => {
               const { rows, fields } = extractControlData(prev);
               if (rows.length === 0 && hasInlineJsonRenderData(parsedSpec)) {
@@ -320,8 +324,14 @@ export function createJsonRenderChartBlockSpec({
 
           // Params/SQL changed (e.g. date-range modify). Prefer fresh inline rows from
           // the modify response when present; otherwise refetch.
-          if (!isMap && hasInlineJsonRenderData(parsedSpec)) {
-            lastSqlFetchKeyRef.current = sqlRequestKey;
+          // After the first run, an empty result is a result too: a stored block's request
+          // (chart_id) would answer from cache, or from the row before it follows the change.
+          const ranBefore = lastSqlFetchKeyRef.current !== "";
+          if (
+            !isMap &&
+            (hasInlineJsonRenderData(parsedSpec) || (ranBefore && hasJsonRenderRowsProp(parsedSpec)))
+          ) {
+            lastSqlFetchKeyRef.current = rowsKey;
             setHydratedSpec(parsedSpec);
             return;
           }

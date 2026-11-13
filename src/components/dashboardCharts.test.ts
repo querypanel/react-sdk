@@ -28,6 +28,7 @@ const row = (overrides: Partial<DashboardChartRow> = {}): DashboardChartRow => (
   tenant_id: null,
   title: "Revenue",
   sql: "SELECT 1",
+  sql_params: [{ name: "1", value: "t" }],
   query_id: null,
   vega_lite_spec: spec,
   datasource_id: "ds-1",

@@ -167,10 +167,15 @@ function stableStringify(value: unknown): string {
 
 const normalizeSql = (sql: string) => sql.replace(/\s+/g, " ").trim();
 
+/** A row's params (`[{name, value}]`) as the keyed record blocks hold. */
+const rowParams = (row: DashboardChartRow) => mapGeneratedParams(row.sql_params) ?? {};
+
 function rowDiffers(row: DashboardChartRow, block: ChartBlock, write: ChartWrite): boolean {
   const blockSql = typeof block.props.sql === "string" ? block.props.sql : "";
   return (
     normalizeSql(row.sql) !== normalizeSql(blockSql) ||
+    // A date range change can swap param values only, keeping the SQL.
+    stableStringify(rowParams(row)) !== stableStringify(parseObject(block.props.sqlParams) ?? {}) ||
     row.title !== write.title ||
     row.datasource_id !== write.datasource_id ||
     stableStringify(row.vega_lite_spec) !== stableStringify(write.spec)
@@ -248,7 +253,7 @@ export function chartPatchFromRow(
   return {
     [block.type === "chart" ? "chartSpec" : "jsonRenderSpec"]: JSON.stringify(row.vega_lite_spec ?? {}),
     sql: row.sql,
-    ...(row.sql_params ? { sqlParams: JSON.stringify(mapGeneratedParams(row.sql_params) ?? {}) } : {}),
+    ...(row.sql_params ? { sqlParams: JSON.stringify(rowParams(row)) } : {}),
     title: row.title,
     queryId: row.query_id ?? "",
     ...(row.datasource_id ? { datasourceIds: JSON.stringify([row.datasource_id]) } : {}),
