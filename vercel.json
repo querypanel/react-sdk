@@ -1,6 +1,6 @@
 {
-  "buildCommand": "npm run build-storybook",
+  "installCommand": "pnpm install --no-frozen-lockfile",
+  "buildCommand": "pnpm build-storybook",
   "outputDirectory": "storybook-static",
-  "installCommand": "npm install",
   "framework": null
 }
