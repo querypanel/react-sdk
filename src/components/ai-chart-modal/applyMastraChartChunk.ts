@@ -214,6 +214,11 @@ export function createMastraChartChunkHandler(
 		const applyToolResult = (toolName: string, result: Record<string, unknown>): boolean => {
 			// Single-LLM agent: run_sql writes and runs the SQL in one step, and may carry the chart.
 			if (toolName === "run_sql") {
+				// The agent looked at the data (or will retry an empty result); its answer comes next.
+				if (result.final === false) {
+					finishTool("run_sql", { status: "succeeded" });
+					return true;
+				}
 				applyToolResult("generate_sql", {
 					sql: result.sql,
 					rationale: result.rationale,

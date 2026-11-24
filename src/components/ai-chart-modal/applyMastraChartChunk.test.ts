@@ -236,6 +236,29 @@ describe("createMastraChartChunkHandler", () => {
 		expect(lastSql.current).toMatchObject({ rowCount: 1 });
 	});
 
+	it("does not show a run_sql result the agent marked as not the answer (final: false)", () => {
+		const { handler, getMessage, lastSql } = setup();
+
+		handler({
+			type: "tool-result",
+			toolName: "run_sql",
+			result: {
+				resultId: "33333333-3333-3333-3333-333333333333",
+				sql: "SELECT commentable_type, COUNT(*) FROM comments GROUP BY 1 LIMIT 50",
+				params: [],
+				fields: ["commentable_type", "count"],
+				rows: [{ commentable_type: "User", count: 4 }],
+				rowCount: 1,
+				final: false,
+			},
+		});
+
+		const message = getMessage();
+		expect(message.sql).toBeUndefined();
+		expect(message.blocks?.some((b) => b.type === "data")).toBeFalsy();
+		expect(lastSql.current).toBeFalsy();
+	});
+
 	it("renders a chart carried by run_sql without a generate_visualization step", () => {
 		const { handler, getMessage } = setup();
 
