@@ -74,9 +74,12 @@ import { threadTitleFromQuestion } from "./ai-chart-modal/assistantThreads";
 import { useAssistantThreads } from "./ai-chart-modal/useAssistantThreads";
 import {
   buildChartBlockInput,
+  type AgentEditSession,
   type ChartBlockSummary,
   type ChartPayload,
+  type DashboardEditorController,
 } from "./dashboardEditorController";
+import { ResultRegistry, type EditOp } from "./dashboardAgentEdits";
 import {
   buildChartRefMap,
   buildDashboardContext,
@@ -219,6 +222,11 @@ export interface AssistantPanelProps {
     mode: ChartChangeMode;
     payload: ChartPayload;
   }) => boolean;
+  /**
+   * The Dashboard editor. When it can apply edits (`startAgentEdits`), the agent builds and edits
+   * the document itself: headings, KPI rows, charts and text with live values (QUE-109).
+   */
+  editorController?: DashboardEditorController;
 }
 
 type Message = MastraChartMessage;
@@ -264,7 +272,10 @@ export function AssistantPanel({
   tagIntentUrl,
   getChartSnapshot,
   onApplyChartChange,
+  editorController,
 }: AssistantPanelProps) {
+  /** Query results of this conversation the agent can place on the Dashboard, by resultId. */
+  const resultRegistryRef = useRef(new ResultRegistry());
   const createTitle = createTitleProp ?? "Ask about your data";
   const useMastraStream =
     resolveAssistantTransport(generateChartWithSqlUrl, assistantTransport) === "stream";
@@ -545,6 +556,7 @@ export function AssistantPanel({
         preference: reportPreference,
         hasTaggedCharts: taggedCharts.length > 0,
         hasPriorTurns: messages.some((m) => m.role === "assistant"),
+        canEditDashboard: useMastraStream && Boolean(editorController?.startAgentEdits),
       });
     const requestDatasourceId = resolveDatasourceId(taggedCharts, selectedDatasourceIds[0]);
     const taggedHasDatasource = taggedCharts.some((chart) => chart.datasourceIds.length > 0);
@@ -711,6 +723,27 @@ export function AssistantPanel({
         ]);
         setQuerypanelSessionId(threadId);
 
+        // The agent edits the Dashboard itself when the editor can apply its edits.
+        const editSession: AgentEditSession | undefined =
+          !runAsReport && editorController?.startAgentEdits && editorController.listBlocks
+            ? editorController.startAgentEdits()
+            : undefined;
+        const editContext = editSession
+          ? {
+              editorTools: true,
+              dashboardContext: {
+                ...(dashboardContext ?? { charts: [], tagged: [] }),
+                blocks: editorController!.listBlocks!(),
+              },
+            }
+          : {};
+        const editPreview: Partial<ChartPayload> = {
+          question: messageText,
+          tenantFieldName: scopedTenantField,
+          previewTenantId: scopedPreviewTenant,
+        };
+        const editFailures: string[] = [];
+
         const response = await fetch(generateChartWithSqlUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json", ...authHeaders },
@@ -729,6 +762,7 @@ export function AssistantPanel({
               ...(runAsReport ? { reportMode: true } : {}),
               ...(dashboardContext ? { dashboardContext } : {}),
               ...(latestResultId ? { resultId: latestResultId } : {}),
+              ...editContext,
               ...(!tenantInputsEnabled
                 ? {}
                 : { tenantId: previewTenant || undefined }),
@@ -761,17 +795,41 @@ export function AssistantPanel({
           );
         };
 
-        await consumeMastraChartStream(
-          response.body,
-          createMastraChartChunkHandler({
-            assistantMessageId: currentAssistantMessageId,
-            createMessageId,
-            updateAssistantMessage,
-            setTransientStatus,
-            setToolEvents,
-            setLastSqlExecution,
-          }),
-        );
+        try {
+          await consumeMastraChartStream(
+            response.body,
+            createMastraChartChunkHandler({
+              assistantMessageId: currentAssistantMessageId,
+              createMessageId,
+              updateAssistantMessage,
+              setTransientStatus,
+              setToolEvents,
+              setLastSqlExecution,
+              onToolResult: (toolName, result) => {
+                resultRegistryRef.current.record(toolName, result, { question: messageText });
+                if (toolName === "edit_dashboard" && editSession && Array.isArray(result.ops)) {
+                  resultRegistryRef.current.recordEditResults(result.results, { question: messageText });
+                  editSession
+                    .apply(result.ops as EditOp[], resultRegistryRef.current, editPreview)
+                    .catch((error: unknown) =>
+                      editFailures.push(error instanceof Error ? error.message : String(error)),
+                    );
+                }
+              },
+            }),
+          );
+        } finally {
+          // One undo step for everything the agent changed in this turn, even when the stream failed.
+          await editSession?.finish().catch((error: unknown) => {
+            editFailures.push(error instanceof Error ? error.message : String(error));
+          });
+        }
+        if (editFailures.length > 0) {
+          updateAssistantMessage((msg) => ({
+            ...msg,
+            content: `${msg.content}\n\nSome Dashboard edits could not be applied: ${editFailures.join("; ")}`,
+          }));
+        }
 
         // Capture running tools before clearing; do not nest setMessages inside setToolEvents
         // (Strict Mode double-invokes updaters and would duplicate ask blocks).

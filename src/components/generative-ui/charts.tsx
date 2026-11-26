@@ -221,12 +221,15 @@ function ChartShell({
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
+            // Narrow cards (a KPI in a column) wrap the actions below the title instead of
+            // squeezing the title to one letter per line.
+            flexWrap: "wrap",
             gap: "0.5rem",
             marginBottom: "0.5rem",
             color: colors.text,
           }}
         >
-          <div style={{ fontSize: "0.875rem", fontWeight: 600, minWidth: 0 }}>
+          <div style={{ fontSize: "0.875rem", fontWeight: 600, minWidth: 0, flex: "1 1 8rem" }}>
             {title || ""}
           </div>
           {headerActions ? (
@@ -297,10 +300,11 @@ export function MetricCard({
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
+          flexWrap: "wrap",
           gap: "0.5rem",
         }}
       >
-        <div style={{ color: colors.muted, fontSize: "0.875rem", minWidth: 0 }}>{props.label}</div>
+        <div style={{ color: colors.muted, fontSize: "0.875rem", minWidth: 0, flex: "1 1 8rem" }}>{props.label}</div>
         {headerActions ? <div style={{ flexShrink: 0 }}>{headerActions}</div> : null}
       </div>
       <div

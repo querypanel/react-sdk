@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideReportMode, looksLikeReportRequest, parseStoredPreference } from "./reportRouting";
+import { decideReportMode, looksLikeReportRequest, parseStoredPreference, looksLikeDashboardEdit } from "./reportRouting";
 
 const auto = (text: string, hasPriorTurns = false, hasTaggedCharts = false) =>
   decideReportMode({ text, preference: "auto", hasTaggedCharts, hasPriorTurns });
@@ -75,5 +75,27 @@ describe("stored preference", () => {
     expect(parseStoredPreference(null)).toBe("auto");
     expect(parseStoredPreference("report")).toBe("report");
     expect(parseStoredPreference("garbage")).toBe("auto");
+  });
+});
+
+describe("dashboard edit requests (QUE-109)", () => {
+  const route = (text: string, canEditDashboard: boolean, hasPriorTurns = false) =>
+    decideReportMode({ text, preference: "auto", hasTaggedCharts: false, hasPriorTurns, canEditDashboard });
+
+  it("go to the agent when the editor can apply its edits, even when they read like a report", () => {
+    expect(looksLikeDashboardEdit("build a customer health dashboard")).toBe(true);
+    expect(looksLikeDashboardEdit("Make this an analysis of churn")).toBe(true);
+    expect(looksLikeDashboardEdit("turn it into a story")).toBe(true);
+    expect(looksLikeDashboardEdit("change the trend chart to monthly")).toBe(true);
+    expect(looksLikeDashboardEdit("add a KPI row")).toBe(true);
+    expect(route("build a KPI overview dashboard", true)).toBe(false);
+    expect(route("make this an analysis of churn", true, true)).toBe(false);
+  });
+
+  it("leave questions and editors without edit support as before", () => {
+    expect(looksLikeDashboardEdit("how many workspaces are active?")).toBe(false);
+    expect(looksLikeDashboardEdit("key metrics overview")).toBe(false);
+    expect(route("key metrics overview", true)).toBe(true);
+    expect(route("build a KPI overview dashboard", false)).toBe(true);
   });
 });

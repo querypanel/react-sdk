@@ -23,6 +23,7 @@ import { createJsonRenderChartBlockSpec } from "./blocks/JsonRenderChartBlock";
 import { createLiveValueInlineSpec } from "./blocks/LiveValueInline";
 import { LiveValueDialog, type LiveValueChartOption } from "./LiveValueDialog";
 import { liveValueNode, resolveLiveValueRow, type LiveValueInsert } from "./liveValue";
+import { applyAgentEdits, documentOutline, type AgentEditTarget, type DocBlock } from "./dashboardAgentEdits";
 import { MapGeoProvider, resolveGeoBaseUrl } from "./blocks/mapGeo";
 import { AIChartModal, type ChartGenerationEvent } from "./AIChartModal";
 import { AssistantPanel } from "./AssistantPanel";
@@ -516,9 +517,59 @@ export function DashboardAiEditor({
     [editor]
   );
 
-  useEffect(() => {
-    if (!controllerRef) return;
-    const controller: DashboardEditorController = {
+  const controller = useMemo((): DashboardEditorController => {
+    /** Agent edits are applied outside the undo history; `finish` records the turn as one step. */
+    const silently = <T,>(change: () => T): T =>
+      editor.transact((tr) => {
+        tr.setMeta("addToHistory", false);
+        return change();
+      });
+    const startAgentEdits = () => {
+      const before = structuredClone(editor.document);
+      let changed = false;
+      let queue: Promise<void> = Promise.resolve();
+      const target: AgentEditTarget = {
+        get document() {
+          return editor.document as unknown as DocBlock[];
+        },
+        getBlock: (id) => editor.getBlock(id) as unknown as DocBlock | undefined,
+        insertBlocks: (blocks, referenceId, placement) =>
+          silently(() => editor.insertBlocks(blocks as never, referenceId, placement)),
+        updateBlock: (id, update) => silently(() => editor.updateBlock(id, update as never)),
+        removeBlocks: (ids) => silently(() => editor.removeBlocks(ids)),
+        replaceChart: (id, payload) => {
+          const input = buildChartBlockInput(payload);
+          if (!input) return false;
+          silently(() => editor.updateBlock(id, input as never));
+          return true;
+        },
+        liveValue: async (insert) => liveValueNode(await resolveLiveValueRow(chartsClient, insert), insert),
+      };
+      return {
+        apply: (ops: Parameters<typeof applyAgentEdits>[1], registry: Parameters<typeof applyAgentEdits>[2], preview?: Parameters<typeof applyAgentEdits>[3]) => {
+          const run = queue.then(async () => {
+            changed = true;
+            await applyAgentEdits(target, ops, registry, preview);
+          });
+          queue = run.catch(() => undefined);
+          return run;
+        },
+        finish: async () => {
+          await queue;
+          if (!changed) return false;
+          const after = structuredClone(editor.document);
+          // Rewind without history, then replay the whole turn as one undoable change.
+          silently(() => editor.replaceBlocks(editor.document, before as never));
+          editor.transact(() => {
+            editor.replaceBlocks(editor.document, after as never);
+          });
+          return true;
+        },
+      };
+    };
+    return {
+      listBlocks: () => documentOutline(editor.document as unknown as DocBlock[]),
+      startAgentEdits,
       listCharts: () => listChartBlocks(editor.document),
       insertLiveValue: (insert, options) => insertLiveValue(insert, options),
       insertChart: (payload, options) => {
@@ -567,11 +618,15 @@ export function DashboardAiEditor({
         return true;
       },
     };
+  }, [editor, insertLiveValue, chartsClient]);
+
+  useEffect(() => {
+    if (!controllerRef) return;
     controllerRef.current = controller;
     return () => {
       if (controllerRef.current === controller) controllerRef.current = null;
     };
-  }, [controllerRef, editor, insertLiveValue]);
+  }, [controllerRef, controller]);
 
   const onChartsChangeRef = useRef(onChartsChange);
   onChartsChangeRef.current = onChartsChange;
@@ -825,6 +880,7 @@ export function DashboardAiEditor({
                 threadsUrl={assistantThreadsUrl}
                 tagIntentUrl={assistantTagIntentUrl}
                 runSqlUrl={resolvedRunSqlUrl}
+                editorController={controller}
               />
             )}
           />
@@ -855,6 +911,7 @@ export function DashboardAiEditor({
           title={embedBranding?.aiChartModalTitle}
           createTitle={embedBranding?.aiChartModalCreateTitle}
           onChartGeneration={onChartGeneration}
+          editorController={controller}
         />
       )}
 

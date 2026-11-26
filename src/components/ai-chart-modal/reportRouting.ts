@@ -50,14 +50,31 @@ export function looksLikeReportRequest(text: string, hasPriorTurns: boolean): bo
   return !specific && words.length <= 4;
 }
 
+const EDIT_VERB = /^(?:please )?(build|create|make|turn|lay ?out|redo|rewrite|restructure|add|insert|change|update|replace|remove|delete|move|put)\b/;
+const DOCUMENT_NOUN =
+  /\b(dashboard|page|story|analysis|layout|section|heading|paragraph|kpis?|row|columns?|chart|table|graph|definitions?|text|sentence)\b/;
+
+/**
+ * True when the message asks to build or change the dashboard document ("build a customer health
+ * dashboard", "make this an analysis of X", "change the trend chart to monthly"): an editor
+ * that can apply the agent's edits sends it to the agent, not the chat-only report pipeline.
+ */
+export function looksLikeDashboardEdit(text: string): boolean {
+  const normalized = normalize(text);
+  return EDIT_VERB.test(normalized) && DOCUMENT_NOUN.test(normalized);
+}
+
 /** Final decision for one message. Tagged charts always go to the regular agent. */
 export function decideReportMode(input: {
   text: string;
   preference: ReportPreference;
   hasTaggedCharts: boolean;
   hasPriorTurns: boolean;
+  /** The editor applies the agent's dashboard edits (QUE-109). */
+  canEditDashboard?: boolean;
 }): boolean {
   if (input.hasTaggedCharts) return false;
+  if (input.canEditDashboard && looksLikeDashboardEdit(input.text)) return false;
   if (input.preference === "report") return true;
   if (input.preference === "quick") return false;
   return looksLikeReportRequest(input.text, input.hasPriorTurns);

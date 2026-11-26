@@ -145,6 +145,8 @@ export type MastraChartChunkHandlerContext = {
 	setTransientStatus: (status: string | null) => void;
 	setToolEvents: (updater: (prev: ToolEvent[]) => ToolEvent[]) => void;
 	setLastSqlExecution: (artifact: SqlExecutionArtifact | null) => void;
+	/** Every successful tool result, as applied (run_sql also reports its chart as generate_visualization). */
+	onToolResult?: (toolName: string, result: Record<string, unknown>) => void;
 };
 
 export function createMastraChartChunkHandler(
@@ -212,6 +214,11 @@ export function createMastraChartChunkHandler(
 		}
 
 		const applyToolResult = (toolName: string, result: Record<string, unknown>): boolean => {
+			ctx.onToolResult?.(toolName, result);
+			if (toolName === "edit_dashboard" || toolName === "list_blocks") {
+				finishTool(toolName, { status: "succeeded" });
+				return true;
+			}
 			// Single-LLM agent: run_sql writes and runs the SQL in one step, and may carry the chart.
 			if (toolName === "run_sql") {
 				// The agent looked at the data (or will retry an empty result); its answer comes next.

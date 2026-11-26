@@ -4,6 +4,7 @@ import {
   isJsonRenderSpecLike,
 } from "./generative-ui/specData";
 import type { LiveValueInsert } from "./liveValue";
+import type { EditOp, OutlineBlock, ResultRegistry } from "./dashboardAgentEdits";
 import { defaultBlockTitle, isVizSpec, type VizSpecKind } from "./vizSpecGuard";
 
 export type ChartBlockType = "chart" | "json-render-chart";
@@ -64,6 +65,21 @@ export interface DashboardEditorController {
    * Optional so hosts that implement this interface themselves keep compiling.
    */
   insertLiveValue?(insert: LiveValueInsert, options?: { blockId?: string }): Promise<boolean>;
+  /** The document as the Assistant sees it (ids, text, chart titles, columns). */
+  listBlocks?(): OutlineBlock[];
+  /**
+   * Start applying one Assistant turn's dashboard edits. Edits show up as they arrive;
+   * `finish()` folds them into one undo step. Optional, like the other agent methods.
+   */
+  startAgentEdits?(): AgentEditSession;
+}
+
+/** One Assistant turn's edits to the document. */
+export interface AgentEditSession {
+  /** Apply one edit_dashboard result (in order; safe to repeat). Rejects when it cannot apply. */
+  apply(ops: EditOp[], registry: ResultRegistry, preview?: Partial<ChartPayload>): Promise<void>;
+  /** Wait for pending edits and make the turn one undo step. Returns whether anything changed. */
+  finish(): Promise<boolean>;
 }
 
 export type BlockLike = {
