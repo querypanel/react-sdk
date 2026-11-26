@@ -2,10 +2,13 @@ import {
   BlockNoteSchema,
   combineByGroup,
   defaultBlockSpecs,
+  defaultInlineContentSpecs,
   type BlockNoteEditor,
   type BlockSchema,
   type BlockSpecs,
   type InlineContentSchema,
+  type CustomInlineContentConfig,
+  type InlineContentSpec,
   type StyleSchema,
 } from "@blocknote/core";
 import * as locales from "@blocknote/core/locales";
@@ -28,16 +31,22 @@ export const dashboardBlockNoteDictionary = {
 };
 
 /**
- * Dashboard BlockNote schema: default blocks + custom specs + official columns.
+ * Dashboard BlockNote schema: default blocks + custom specs + official columns, and default
+ * inline content plus any extra inline specs (e.g. the live value).
  */
-export function createDashboardSchema<ExtraBlockSpecs extends BlockSpecs>(
-  extraBlockSpecs: ExtraBlockSpecs
-) {
+export function createDashboardSchema<
+  ExtraBlockSpecs extends BlockSpecs,
+  ExtraInlineSpecs extends Record<string, InlineContentSpec<CustomInlineContentConfig>> = Record<never, never>,
+>(extraBlockSpecs: ExtraBlockSpecs, extraInlineContentSpecs?: ExtraInlineSpecs) {
   return withMultiColumn(
     BlockNoteSchema.create({
       blockSpecs: {
         ...defaultBlockSpecs,
         ...extraBlockSpecs,
+      },
+      inlineContentSpecs: {
+        ...defaultInlineContentSpecs,
+        ...(extraInlineContentSpecs ?? ({} as ExtraInlineSpecs)),
       },
     })
   );

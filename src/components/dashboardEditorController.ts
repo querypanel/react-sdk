@@ -3,6 +3,7 @@ import {
   getJsonRenderTitle,
   isJsonRenderSpecLike,
 } from "./generative-ui/specData";
+import type { LiveValueInsert } from "./liveValue";
 import { defaultBlockTitle, isVizSpec, type VizSpecKind } from "./vizSpecGuard";
 
 export type ChartBlockType = "chart" | "json-render-chart";
@@ -57,6 +58,12 @@ export interface DashboardEditorController {
   replaceChart(blockId: string, payload: ChartPayload): boolean;
   /** Select the block and scroll it into view. */
   focusChart(blockId: string): boolean;
+  /**
+   * Put a live value (one number of a query) in the text: at the cursor, or at the end of
+   * `blockId`. A query is stored as a dashboard chart row first; the document keeps its id.
+   * Optional so hosts that implement this interface themselves keep compiling.
+   */
+  insertLiveValue?(insert: LiveValueInsert, options?: { blockId?: string }): Promise<boolean>;
 }
 
 export type BlockLike = {

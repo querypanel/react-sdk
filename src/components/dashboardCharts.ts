@@ -31,7 +31,7 @@ export interface DashboardChartsClient {
   tenantOwned: boolean;
 }
 
-type ChartWrite = {
+export type ChartWrite = {
   title: string;
   spec: Record<string, unknown>;
   datasource_id: string;
@@ -88,6 +88,11 @@ async function request<T>(
     throw new Error((parsed as { error?: string })?.error || `Dashboard chart request failed (${response.status})`);
   }
   return parsed as T;
+}
+
+/** Create one row; returns it (with its new id). */
+export function createDashboardChartRow(client: DashboardChartsClient, write: ChartWrite): Promise<DashboardChartRow> {
+  return request<DashboardChartRow>(client, "", "POST", write);
 }
 
 /**
@@ -213,7 +218,7 @@ export async function syncDashboardChartRows(
       }
     }
     if (!write) continue;
-    const created = await request<DashboardChartRow>(client, "", "POST", write);
+    const created = await createDashboardChartRow(client, write);
     assigned.set(block.id, created.id);
   }
   return assigned;

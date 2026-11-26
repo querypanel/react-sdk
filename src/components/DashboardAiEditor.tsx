@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import type { Block } from "@blocknote/core";
-import { RocketIcon, Save, SparklesIcon } from "lucide-react";
+import { HashIcon, RocketIcon, Save, SparklesIcon } from "lucide-react";
 import { filterSuggestionItems } from "@blocknote/core";
 import {
   useCreateBlockNote,
@@ -10,7 +10,7 @@ import {
 } from "@blocknote/react";
 import type { DefaultReactSuggestionItem } from "@blocknote/react";
 import type { ThemeColors, EmbedBranding } from "../types";
-import { defaultColors } from "../themes";
+import { defaultColors, getColorsForMode } from "../themes";
 import { BlockNoteThemedView } from "./BlockNoteThemedView";
 import {
   createDashboardSchema,
@@ -20,6 +20,9 @@ import {
 } from "./blocknoteDashboard";
 import { createChartBlockSpec } from "./blocks/ChartBlock";
 import { createJsonRenderChartBlockSpec } from "./blocks/JsonRenderChartBlock";
+import { createLiveValueInlineSpec } from "./blocks/LiveValueInline";
+import { LiveValueDialog, type LiveValueChartOption } from "./LiveValueDialog";
+import { liveValueNode, resolveLiveValueRow, type LiveValueInsert } from "./liveValue";
 import { MapGeoProvider, resolveGeoBaseUrl } from "./blocks/mapGeo";
 import { AIChartModal, type ChartGenerationEvent } from "./AIChartModal";
 import { AssistantPanel } from "./AssistantPanel";
@@ -47,7 +50,7 @@ import {
   type ChartEditorLike,
 } from "./workspaceState";
 import { stripEmbeddedDataFromBlocks, type BlockLike } from "./stripEmbeddedDataFromBlocks";
-import { chartsClientFor, stripStoredChartQueries } from "./dashboardCharts";
+import { chartsClientFor, collectChartBlocks, stripStoredChartQueries } from "./dashboardCharts";
 import { useDashboardChartRows } from "./useDashboardChartRows";
 import { isDocumentDark } from "../utils/documentTheme";
 
@@ -350,13 +353,28 @@ export function DashboardAiEditor({
     ]
   );
 
+  const liveValueSpec = useMemo(
+    () =>
+      createLiveValueInlineSpec({
+        apiBaseUrl: apiBaseUrl || "",
+        runSqlUrl: resolvedRunSqlUrl,
+        organizationId,
+        dashboardId,
+        headers,
+      }),
+    [apiBaseUrl, resolvedRunSqlUrl, organizationId, dashboardId, headers]
+  );
+
   const schema = useMemo(
     () =>
-      createDashboardSchema({
-        chart: chartBlockSpec(),
-        "json-render-chart": jsonRenderBlockSpec(),
-      }),
-    [chartBlockSpec, jsonRenderBlockSpec]
+      createDashboardSchema(
+        {
+          chart: chartBlockSpec(),
+          "json-render-chart": jsonRenderBlockSpec(),
+        },
+        { liveValue: liveValueSpec }
+      ),
+    [chartBlockSpec, jsonRenderBlockSpec, liveValueSpec]
   );
 
   const contentSignature = `${String(contentResetKey ?? "")}::${initialContent}::${effectiveDarkMode ? "dark" : "light"}`;
@@ -389,10 +407,58 @@ export function DashboardAiEditor({
     [isWorkspace]
   );
 
+  const [liveValueDialogOpen, setLiveValueDialogOpen] = useState(false);
+  const [liveValueCharts, setLiveValueCharts] = useState<LiveValueChartOption[]>([]);
+
+  /**
+   * Put a live value in the text: at the cursor, or at the end of `blockId`. A value from a query
+   * gets its own chart row first, so the document only ever holds the row id.
+   */
+  const insertLiveValue = useCallback(
+    async (insert: LiveValueInsert, options?: { blockId?: string }) => {
+      const savedChartId = await resolveLiveValueRow(chartsClient, insert);
+      const node = liveValueNode(savedChartId, insert);
+      const target = options?.blockId ? editor.getBlock(options.blockId) : undefined;
+      if (options?.blockId) {
+        if (!target || !Array.isArray(target.content)) return false;
+        editor.updateBlock(target, { content: [...target.content, node] } as never);
+        return true;
+      }
+      editor.focus();
+      editor.insertInlineContent([node, " "] as never);
+      return true;
+    },
+    [editor, chartsClient]
+  );
+
+  const insertLiveValueItem = useCallback(
+    (): DefaultReactSuggestionItem => ({
+      title: "Live value",
+      onItemClick: () => {
+        setLiveValueCharts(
+          collectChartBlocks(editor.document as unknown as BlockLike[]).map((block) => ({
+            blockId: block.id,
+            title: typeof block.props.title === "string" ? block.props.title : "",
+            block,
+          }))
+        );
+        setLiveValueDialogOpen(true);
+      },
+      aliases: ["live", "value", "number", "kpi", "metric", "inline"],
+      group: "AI Tools",
+      icon: <HashIcon size={18} />,
+      subtext: "A number from a query, inside your text",
+    }),
+    [editor]
+  );
+
   const getCustomSlashMenuItems = useCallback(
     (): DefaultReactSuggestionItem[] =>
-      getDashboardSlashMenuItems(editor, [insertAIChartItem()]),
-    [editor, insertAIChartItem]
+      getDashboardSlashMenuItems(editor, [
+        insertAIChartItem(),
+        ...(dashboardId ? [insertLiveValueItem()] : []),
+      ]),
+    [editor, insertAIChartItem, insertLiveValueItem, dashboardId]
   );
 
   const handleAddChart = useCallback(
@@ -454,6 +520,7 @@ export function DashboardAiEditor({
     if (!controllerRef) return;
     const controller: DashboardEditorController = {
       listCharts: () => listChartBlocks(editor.document),
+      insertLiveValue: (insert, options) => insertLiveValue(insert, options),
       insertChart: (payload, options) => {
         const input = buildChartBlockInput(payload);
         if (!input) return undefined;
@@ -504,7 +571,7 @@ export function DashboardAiEditor({
     return () => {
       if (controllerRef.current === controller) controllerRef.current = null;
     };
-  }, [controllerRef, editor]);
+  }, [controllerRef, editor, insertLiveValue]);
 
   const onChartsChangeRef = useRef(onChartsChange);
   onChartsChangeRef.current = onChartsChange;
@@ -788,6 +855,28 @@ export function DashboardAiEditor({
           title={embedBranding?.aiChartModalTitle}
           createTitle={embedBranding?.aiChartModalCreateTitle}
           onChartGeneration={onChartGeneration}
+        />
+      )}
+
+      {editable && (
+        <LiveValueDialog
+          open={liveValueDialogOpen}
+          onClose={() => setLiveValueDialogOpen(false)}
+          onInsert={async (insert) => {
+            await insertLiveValue(insert);
+          }}
+          charts={liveValueCharts}
+          allowSql={!apiBaseUrl}
+          allowedDatasourceIds={availableDatasourceIds}
+          datasourcesUrl={resolvedDatasourcesUrl}
+          darkMode={effectiveDarkMode}
+          runSqlUrl={resolvedRunSqlUrl}
+          headers={headers}
+          organizationId={organizationId}
+          dashboardId={dashboardId}
+          previewTenantRequired={!apiBaseUrl && dashboardType === "customer"}
+          tenantFieldName={tenantFieldNameProp ?? undefined}
+          colors={getColorsForMode(themeColors, effectiveDarkMode)}
         />
       )}
 
