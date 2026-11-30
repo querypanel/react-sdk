@@ -157,7 +157,8 @@ async function paragraphContent(
     const value = leaf.values?.[match[1]!];
     const query = value ? registry.get(value.resultId)?.query : undefined;
     if (!value || !query) throw new AgentEditError(`No query result for {{${match[1]}}}.`);
-    const key = `${value.resultId}\u0000${value.field}\u0000${value.format}`;
+    // One row per result, column and format; a currency is part of the format.
+    const key = [value.resultId, value.field, value.format, value.currency ?? ""].join("\u0000");
     if (!rows.has(key)) {
       rows.set(
         key,

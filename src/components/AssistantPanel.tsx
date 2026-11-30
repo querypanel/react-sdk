@@ -74,12 +74,12 @@ import { threadTitleFromQuestion } from "./ai-chart-modal/assistantThreads";
 import { useAssistantThreads } from "./ai-chart-modal/useAssistantThreads";
 import {
   buildChartBlockInput,
-  type AgentEditSession,
   type ChartBlockSummary,
   type ChartPayload,
   type DashboardEditorController,
 } from "./dashboardEditorController";
-import { ResultRegistry, type EditOp } from "./dashboardAgentEdits";
+import { ResultRegistry } from "./dashboardAgentEdits";
+import { startAgentEditTurn } from "./agentEditSession";
 import {
   buildChartRefMap,
   buildDashboardContext,
@@ -724,25 +724,16 @@ export function AssistantPanel({
         setQuerypanelSessionId(threadId);
 
         // The agent edits the Dashboard itself when the editor can apply its edits.
-        const editSession: AgentEditSession | undefined =
-          !runAsReport && editorController?.startAgentEdits && editorController.listBlocks
-            ? editorController.startAgentEdits()
-            : undefined;
-        const editContext = editSession
+        const editTurn = startAgentEditTurn(runAsReport ? undefined : editorController, resultRegistryRef.current, {
+          question: messageText,
+          preview: { question: messageText, tenantFieldName: scopedTenantField, previewTenantId: scopedPreviewTenant },
+        });
+        const editContext = editTurn.blocks
           ? {
               editorTools: true,
-              dashboardContext: {
-                ...(dashboardContext ?? { charts: [], tagged: [] }),
-                blocks: editorController!.listBlocks!(),
-              },
+              dashboardContext: { ...(dashboardContext ?? { charts: [], tagged: [] }), blocks: editTurn.blocks },
             }
           : {};
-        const editPreview: Partial<ChartPayload> = {
-          question: messageText,
-          tenantFieldName: scopedTenantField,
-          previewTenantId: scopedPreviewTenant,
-        };
-        const editFailures: string[] = [];
 
         const response = await fetch(generateChartWithSqlUrl, {
           method: "POST",
@@ -795,6 +786,7 @@ export function AssistantPanel({
           );
         };
 
+        let editFailures: string[] = [];
         try {
           await consumeMastraChartStream(
             response.body,
@@ -805,24 +797,12 @@ export function AssistantPanel({
               setTransientStatus,
               setToolEvents,
               setLastSqlExecution,
-              onToolResult: (toolName, result) => {
-                resultRegistryRef.current.record(toolName, result, { question: messageText });
-                if (toolName === "edit_dashboard" && editSession && Array.isArray(result.ops)) {
-                  resultRegistryRef.current.recordEditResults(result.results, { question: messageText });
-                  editSession
-                    .apply(result.ops as EditOp[], resultRegistryRef.current, editPreview)
-                    .catch((error: unknown) =>
-                      editFailures.push(error instanceof Error ? error.message : String(error)),
-                    );
-                }
-              },
+              onToolResult: editTurn.onToolResult,
             }),
           );
         } finally {
           // One undo step for everything the agent changed in this turn, even when the stream failed.
-          await editSession?.finish().catch((error: unknown) => {
-            editFailures.push(error instanceof Error ? error.message : String(error));
-          });
+          editFailures = await editTurn.finish();
         }
         if (editFailures.length > 0) {
           updateAssistantMessage((msg) => ({

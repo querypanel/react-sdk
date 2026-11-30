@@ -158,6 +158,22 @@ describe("applyAgentEdits", () => {
     expect(rows).toHaveLength(1);
   });
 
+  it("shares a row only between values with the same column and format, currency included", async () => {
+    const { target, rows } = fakeEditor(startDoc);
+    const usd = { resultId: KPI, field: "total", format: "currency" as const, currency: "USD" };
+    const eur = { ...usd, currency: "EUR" };
+    await applyAgentEdits(
+      target,
+      [{ op: "insert", blocks: [{ type: "paragraph", id: "m", text: "{{a}} / {{b}} / {{c}}", values: { a: usd, b: usd, c: eur } }] }],
+      registry(),
+    );
+    expect(rows.map((row) => row.currency)).toEqual(["USD", "EUR"]);
+    const nodes = (target.getBlock("m")!.content as Array<{ type: string; props?: { currency?: string } }>).filter(
+      (item) => item.type === "liveValue",
+    );
+    expect(nodes.map((node) => node.props?.currency)).toEqual(["USD", "USD", "EUR"]);
+  });
+
   it("places results this page never streamed (a reload) from what edit_dashboard returns", async () => {
     const { target, rows } = fakeEditor(startDoc);
     const r = new ResultRegistry();
