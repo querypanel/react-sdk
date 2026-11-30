@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createAgentEditSession, startAgentEditTurn, type AgentEditEditor } from "./agentEditSession";
 import { ResultRegistry, type DocBlock, type EditOp, type PartialBlock } from "./dashboardAgentEdits";
 import { liveValueNode } from "./liveValue";
-import type { DashboardEditorController } from "./dashboardEditorController";
+import type { AgentEdits } from "./dashboardEditorController";
 
 /**
  * A flat editor with ProseMirror's history rule: every transaction is one undo step unless it
@@ -120,12 +120,12 @@ describe("startAgentEditTurn", () => {
 
   it("sends the outline and applies each edit_dashboard result; failures come back at the end", async () => {
     const page = historyEditor(start);
-    const controller = {
-      listBlocks: () => [{ id: "p0", type: "paragraph" }],
-      startAgentEdits: () => createAgentEditSession(page.editor, noLiveValues),
-    } as unknown as DashboardEditorController;
+    const agentEdits: AgentEdits = {
+      outline: () => [{ id: "p0", type: "paragraph" }],
+      start: () => createAgentEditSession(page.editor, noLiveValues),
+    };
     const registry = new ResultRegistry();
-    const turn = startAgentEditTurn(controller, registry, { question: "q", preview });
+    const turn = startAgentEditTurn(agentEdits, registry, { question: "q", preview });
 
     expect(turn.blocks).toEqual([{ id: "p0", type: "paragraph" }]);
     turn.onToolResult("run_sql", { resultId: "r1", sql: "SELECT 1 AS n", datasource: { id: "ds" } });
@@ -138,7 +138,7 @@ describe("startAgentEditTurn", () => {
     expect(page.undoSteps()).toBe(1);
   });
 
-  it("only records results when the editor cannot apply edits (or the turn is a report)", async () => {
+  it("only records results in a chat turn (no edit capability passed)", async () => {
     const registry = new ResultRegistry();
     const turn = startAgentEditTurn(undefined, registry, { question: "q", preview });
     turn.onToolResult("edit_dashboard", { ops: [heading("a")] });
@@ -146,11 +146,5 @@ describe("startAgentEditTurn", () => {
     expect(turn.blocks).toBeUndefined();
     expect(await turn.finish()).toEqual([]);
     expect(registry.get("r1")).toBeDefined();
-  });
-
-  it("does not start a session for a host controller without the agent methods", () => {
-    const startAgentEdits = vi.fn();
-    startAgentEditTurn({ startAgentEdits } as unknown as DashboardEditorController, new ResultRegistry(), { question: "q", preview });
-    expect(startAgentEdits).not.toHaveBeenCalled();
   });
 });

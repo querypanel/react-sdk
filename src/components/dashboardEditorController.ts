@@ -3,7 +3,6 @@ import {
   getJsonRenderTitle,
   isJsonRenderSpecLike,
 } from "./generative-ui/specData";
-import type { LiveValueInsert } from "./liveValue";
 import type { EditOp, OutlineBlock, ResultRegistry } from "./dashboardAgentEdits";
 import { defaultBlockTitle, isVizSpec, type VizSpecKind } from "./vizSpecGuard";
 
@@ -60,18 +59,18 @@ export interface DashboardEditorController {
   /** Select the block and scroll it into view. */
   focusChart(blockId: string): boolean;
   /**
-   * Put a live value (one number of a query) in the text: at the cursor, or at the end of
-   * `blockId`. A query is stored as a dashboard chart row first; the document keeps its id.
-   * Optional so hosts that implement this interface themselves keep compiling.
+   * The Assistant may build and edit the document (QUE-109). Optional, so hosts that implement
+   * this interface themselves keep compiling; the built-in editor provides it.
    */
-  insertLiveValue?(insert: LiveValueInsert, options?: { blockId?: string }): Promise<boolean>;
+  agentEdits?: AgentEdits;
+}
+
+/** What an editor offers the Assistant to edit the document. */
+export interface AgentEdits {
   /** The document as the Assistant sees it (ids, text, chart titles, columns). */
-  listBlocks?(): OutlineBlock[];
-  /**
-   * Start applying one Assistant turn's dashboard edits. Edits show up as they arrive;
-   * `finish()` folds them into one undo step. Optional, like the other agent methods.
-   */
-  startAgentEdits?(): AgentEditSession;
+  outline(): OutlineBlock[];
+  /** Start one turn's edits: they show up as they arrive; `finish()` makes them one undo step. */
+  start(): AgentEditSession;
 }
 
 /** One Assistant turn's edits to the document. */

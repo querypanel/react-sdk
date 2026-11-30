@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { resolveRunSqlUrl, runBlockSql } from "./runBlockSql";
 import {
   LIVE_VALUE_TYPE,
+  type LiveValueProps,
   formatLiveValue,
   isLiveValueFormat,
   liveValueRunPayload,
@@ -19,6 +20,19 @@ type LiveValueInlineOptions = {
   dashboardId?: string;
   headers?: Record<string, string>;
 };
+
+/** The node's props as BlockNote stores them; `satisfies` keeps it in step with `LiveValueProps`. */
+const LIVE_VALUE_PROP_SCHEMA = {
+  /** Dashboard chart row (sdk_charts) whose query gives the value. */
+  savedChartId: { default: "" },
+  /** Column to show; empty = first column. */
+  field: { default: "" },
+  format: { default: "number" },
+  currency: { default: "" },
+  label: { default: "" },
+  /** Admin preview tenant for customer dashboards; ignored by the embed API. */
+  previewTenantId: { default: "" },
+} as const satisfies Record<keyof LiveValueProps, { default: string }>;
 
 const EMPTY_HEADERS: Record<string, string> = {};
 const SQL_KEY_PREFIX = "live-value-run-sql";
@@ -54,17 +68,7 @@ export function createLiveValueInlineSpec({
   return createReactInlineContentSpec(
     {
       type: LIVE_VALUE_TYPE,
-      propSchema: {
-        /** Dashboard chart row (sdk_charts) whose query gives the value. */
-        savedChartId: { default: "" },
-        /** Column to show; empty = first column. */
-        field: { default: "" },
-        format: { default: "number" },
-        currency: { default: "" },
-        label: { default: "" },
-        /** Admin preview tenant for customer dashboards; ignored by the embed API. */
-        previewTenantId: { default: "" },
-      },
+      propSchema: LIVE_VALUE_PROP_SCHEMA,
       content: "none",
     },
     {

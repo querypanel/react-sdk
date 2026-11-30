@@ -15,8 +15,8 @@ import {
 import {
   buildChartBlockInput,
   type AgentEditSession,
+  type AgentEdits,
   type ChartPayload,
-  type DashboardEditorController,
 } from "./dashboardEditorController";
 import type { LiveValueInsert } from "./liveValue";
 
@@ -97,7 +97,8 @@ export function createAgentEditSession(
  * `blocks` (the outline sent to the agent) is set only when the editor can apply edits.
  */
 export function startAgentEditTurn(
-  controller: DashboardEditorController | undefined,
+  /** The editor's edit capability for an editor turn; undefined for a chat turn. */
+  agentEdits: AgentEdits | undefined,
   registry: ResultRegistry,
   { question, preview }: { question: string; preview: Partial<ChartPayload> },
 ): {
@@ -106,8 +107,8 @@ export function startAgentEditTurn(
   /** Wait for the edits and make them one undo step; returns the edits that failed. */
   finish(): Promise<string[]>;
 } {
-  const session = controller?.startAgentEdits && controller.listBlocks ? controller.startAgentEdits() : undefined;
-  const blocks = session ? controller?.listBlocks?.() : undefined;
+  const session = agentEdits?.start();
+  const blocks = agentEdits?.outline();
   const failures: string[] = [];
   const fail = (error: unknown) => {
     failures.push(error instanceof Error ? error.message : String(error));

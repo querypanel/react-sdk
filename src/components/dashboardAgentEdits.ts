@@ -5,6 +5,7 @@
  * the chat stream records as they arrive; their SQL stays in chart rows, never in the text.
  */
 import { buildChartBlockInput, type ChartPayload } from "./dashboardEditorController";
+import { mapGeneratedParams } from "../utils/sqlParams";
 import { LIVE_VALUE_TYPE, type LiveValueFormat, type LiveValueInsert } from "./liveValue";
 
 export type EditValue = {
@@ -77,15 +78,20 @@ export class ResultRegistry {
     if (!results || typeof results !== "object") return;
     for (const [resultId, raw] of Object.entries(results as Record<string, unknown>)) {
       if (!raw || typeof raw !== "object") continue;
-      const placeable = raw as { sql?: unknown; params?: unknown; datasourceId?: unknown; spec?: unknown };
+      const placeable = raw as { sql?: unknown; queryId?: unknown; params?: unknown; datasourceId?: unknown; spec?: unknown };
       const sql = typeof placeable.sql === "string" ? placeable.sql : "";
+      const queryId = typeof placeable.queryId === "string" && placeable.queryId ? placeable.queryId : undefined;
       const datasourceId = typeof placeable.datasourceId === "string" ? placeable.datasourceId : "";
       if (!sql || !datasourceId) continue;
       const entry = this.results.get(resultId) ?? {};
       const sqlParams = paramsOf(placeable.params);
       entry.query ??= { sql, sqlParams, datasourceId };
+      // The server knows the stored query behind its results; the stream may not have carried it.
+      entry.query.queryId ??= queryId;
       if (!entry.chart && placeable.spec && typeof placeable.spec === "object") {
-        entry.chart = { chartSpec: placeable.spec, sql, sqlParams, datasourceIds: [datasourceId], resultId, ...extras };
+        entry.chart = { chartSpec: placeable.spec, sql, sqlParams, queryId, datasourceIds: [datasourceId], resultId, ...extras };
+      } else if (entry.chart) {
+        entry.chart.queryId ??= queryId;
       }
       this.results.set(resultId, entry);
     }
@@ -97,17 +103,9 @@ function idOf(value: unknown): string | undefined {
   return typeof id === "string" && id ? id : undefined;
 }
 
+/** Bind values as blocks hold them: `[{name, value}]` from the API, or an already keyed record. */
 function paramsOf(value: unknown): Record<string, unknown> {
-  if (Array.isArray(value)) {
-    const out: Record<string, unknown> = {};
-    value.forEach((entry, index) => {
-      if (entry && typeof entry === "object" && "value" in entry) {
-        const name = (entry as { name?: unknown }).name;
-        out[typeof name === "string" && name ? name : String(index + 1)] = (entry as { value: unknown }).value;
-      }
-    });
-    return out;
-  }
+  if (Array.isArray(value)) return mapGeneratedParams(value) ?? {};
   return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
 }
 

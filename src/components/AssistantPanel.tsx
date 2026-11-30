@@ -50,6 +50,7 @@ import { ModeSegment, PlanTrack, SelectionTray } from "./ai-chart-modal/CommandD
 import { withDerivedPlanProgress } from "./ai-chart-modal/planProgress";
 import {
   decideReportMode,
+  isDashboardEditTurn,
   parseStoredPreference,
   type ReportPreference,
 } from "./ai-chart-modal/reportRouting";
@@ -223,7 +224,7 @@ export interface AssistantPanelProps {
     payload: ChartPayload;
   }) => boolean;
   /**
-   * The Dashboard editor. When it can apply edits (`startAgentEdits`), the agent builds and edits
+   * The Dashboard editor. When it can apply edits (`agentEdits`), the agent builds and edits
    * the document itself: headings, KPI rows, charts and text with live values (QUE-109).
    */
   editorController?: DashboardEditorController;
@@ -549,6 +550,7 @@ export function AssistantPanel({
     setSendError(null);
     streamFailureHandledRef.current = false;
     const { resolved: taggedCharts } = resolveTags(tagIds, charts ?? []);
+    const canEditDashboard = useMastraStream && Boolean(editorController?.agentEdits);
     const runAsReport =
       reportMode &&
       decideReportMode({
@@ -556,8 +558,9 @@ export function AssistantPanel({
         preference: reportPreference,
         hasTaggedCharts: taggedCharts.length > 0,
         hasPriorTurns: messages.some((m) => m.role === "assistant"),
-        canEditDashboard: useMastraStream && Boolean(editorController?.startAgentEdits),
+        canEditDashboard,
       });
+    const editsDashboard = isDashboardEditTurn({ text: messageText, canEditDashboard });
     const requestDatasourceId = resolveDatasourceId(taggedCharts, selectedDatasourceIds[0]);
     const taggedHasDatasource = taggedCharts.some((chart) => chart.datasourceIds.length > 0);
     if (useMastraStream && !taggedHasDatasource && selectedDatasourceIds.length !== 1) {
@@ -723,8 +726,8 @@ export function AssistantPanel({
         ]);
         setQuerypanelSessionId(threadId);
 
-        // The agent edits the Dashboard itself when the editor can apply its edits.
-        const editTurn = startAgentEditTurn(runAsReport ? undefined : editorController, resultRegistryRef.current, {
+        // An editor turn: the agent builds or changes the Dashboard itself (QUE-109).
+        const editTurn = startAgentEditTurn(editsDashboard ? editorController?.agentEdits : undefined, resultRegistryRef.current, {
           question: messageText,
           preview: { question: messageText, tenantFieldName: scopedTenantField, previewTenantId: scopedPreviewTenant },
         });

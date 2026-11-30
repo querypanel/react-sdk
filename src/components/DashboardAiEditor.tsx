@@ -413,22 +413,14 @@ export function DashboardAiEditor({
   const [liveValueCharts, setLiveValueCharts] = useState<LiveValueChartOption[]>([]);
 
   /**
-   * Put a live value in the text: at the cursor, or at the end of `blockId`. A value from a query
-   * gets its own chart row first, so the document only ever holds the row id.
+   * Put a live value at the cursor (slash menu). A value from a query gets its own chart row
+   * first, so the document only ever holds the row id.
    */
   const insertLiveValue = useCallback(
-    async (insert: LiveValueInsert, options?: { blockId?: string }) => {
-      // Check the target before storing a row, so a bad block id leaves no orphan row.
-      const target = options?.blockId ? editor.getBlock(options.blockId) : undefined;
-      if (options?.blockId && (!target || !Array.isArray(target.content))) return false;
+    async (insert: LiveValueInsert) => {
       const node = liveValueNode(await resolveLiveValueRow(chartsClient, insert), insert);
-      if (target) {
-        editor.updateBlock(target, { content: [...(target.content as unknown[]), node] } as never);
-        return true;
-      }
       editor.focus();
       editor.insertInlineContent([node, " "] as never);
-      return true;
     },
     [editor, chartsClient]
   );
@@ -519,15 +511,15 @@ export function DashboardAiEditor({
   );
 
   const controller = useMemo((): DashboardEditorController => {
-    const startAgentEdits = () =>
-      createAgentEditSession(editor as unknown as AgentEditEditor, async (insert) =>
-        liveValueNode(await resolveLiveValueRow(chartsClient, insert), insert),
-      );
     return {
-      listBlocks: () => documentOutline(editor.document as unknown as DocBlock[]),
-      startAgentEdits,
+      agentEdits: {
+        outline: () => documentOutline(editor.document as unknown as DocBlock[]),
+        start: () =>
+          createAgentEditSession(editor as unknown as AgentEditEditor, async (insert) =>
+            liveValueNode(await resolveLiveValueRow(chartsClient, insert), insert),
+          ),
+      },
       listCharts: () => listChartBlocks(editor.document),
-      insertLiveValue: (insert, options) => insertLiveValue(insert, options),
       insertChart: (payload, options) => {
         const input = buildChartBlockInput(payload);
         if (!input) return undefined;
@@ -574,7 +566,7 @@ export function DashboardAiEditor({
         return true;
       },
     };
-  }, [editor, insertLiveValue, chartsClient]);
+  }, [editor, chartsClient]);
 
   useEffect(() => {
     if (!controllerRef) return;
@@ -875,9 +867,7 @@ export function DashboardAiEditor({
         <LiveValueDialog
           open={liveValueDialogOpen}
           onClose={() => setLiveValueDialogOpen(false)}
-          onInsert={async (insert) => {
-            await insertLiveValue(insert);
-          }}
+          onInsert={insertLiveValue}
           charts={liveValueCharts}
           allowSql={!apiBaseUrl}
           allowedDatasourceIds={availableDatasourceIds}

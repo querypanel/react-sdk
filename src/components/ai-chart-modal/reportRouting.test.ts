@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideReportMode, looksLikeReportRequest, parseStoredPreference, looksLikeDashboardEdit } from "./reportRouting";
+import { decideReportMode, isDashboardEditTurn, looksLikeReportRequest, parseStoredPreference, looksLikeDashboardEdit } from "./reportRouting";
 
 const auto = (text: string, hasPriorTurns = false, hasTaggedCharts = false) =>
   decideReportMode({ text, preference: "auto", hasTaggedCharts, hasPriorTurns });
@@ -97,5 +97,13 @@ describe("dashboard edit requests (QUE-109)", () => {
     expect(looksLikeDashboardEdit("key metrics overview")).toBe(false);
     expect(route("key metrics overview", true)).toBe(true);
     expect(route("build a KPI overview dashboard", false)).toBe(true);
+  });
+});
+
+describe("isDashboardEditTurn (one predicate for routing and the panel)", () => {
+  it("is an editor turn only when the editor can apply edits and the message asks for one", () => {
+    expect(isDashboardEditTurn({ text: "build a KPI dashboard", canEditDashboard: true })).toBe(true);
+    expect(isDashboardEditTurn({ text: "how many workspaces are active?", canEditDashboard: true })).toBe(false);
+    expect(isDashboardEditTurn({ text: "build a KPI dashboard", canEditDashboard: false })).toBe(false);
   });
 });

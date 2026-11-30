@@ -64,6 +64,14 @@ export function looksLikeDashboardEdit(text: string): boolean {
   return EDIT_VERB.test(normalized) && DOCUMENT_NOUN.test(normalized);
 }
 
+/**
+ * Whether this message is an editor turn: the editor can apply the agent's edits and the message
+ * asks to build or change the dashboard. The one place this is decided (routing and the panel).
+ */
+export function isDashboardEditTurn(input: { text: string; canEditDashboard?: boolean }): boolean {
+  return Boolean(input.canEditDashboard) && looksLikeDashboardEdit(input.text);
+}
+
 /** Final decision for one message. Tagged charts always go to the regular agent. */
 export function decideReportMode(input: {
   text: string;
@@ -74,7 +82,7 @@ export function decideReportMode(input: {
   canEditDashboard?: boolean;
 }): boolean {
   if (input.hasTaggedCharts) return false;
-  if (input.canEditDashboard && looksLikeDashboardEdit(input.text)) return false;
+  if (isDashboardEditTurn(input)) return false;
   if (input.preference === "report") return true;
   if (input.preference === "quick") return false;
   return looksLikeReportRequest(input.text, input.hasPriorTurns);

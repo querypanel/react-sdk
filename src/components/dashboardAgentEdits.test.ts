@@ -178,7 +178,7 @@ describe("applyAgentEdits", () => {
     const { target, rows } = fakeEditor(startDoc);
     const r = new ResultRegistry();
     r.recordEditResults({
-      "r-old": { sql: "SELECT count() AS n FROM w", params: { tenant_id: "acme" }, datasourceId: DS, spec: { kind: "metric", title: "Workspaces" } },
+      "r-old": { sql: "SELECT count() AS n FROM w", queryId: "q-old", params: { tenant_id: "acme" }, datasourceId: DS, spec: { kind: "metric", title: "Workspaces" } },
     });
     await applyAgentEdits(
       target,
@@ -194,7 +194,9 @@ describe("applyAgentEdits", () => {
       r,
     );
     expect(target.getBlock("kpi")).toMatchObject({ type: "chart", props: expect.objectContaining({ sql: "SELECT count() AS n FROM w" }) });
-    expect(rows[0]).toMatchObject({ source: { query: { sql: "SELECT count() AS n FROM w", datasourceId: DS } } });
+    // The stored query id comes back too: a tenant (embedded) editor can only store rows from it.
+    expect(rows[0]).toMatchObject({ source: { query: { sql: "SELECT count() AS n FROM w", queryId: "q-old", datasourceId: DS } } });
+    expect(target.getBlock("kpi")!.props).toMatchObject({ queryId: "q-old" });
   });
 
   it("keeps the chat's richer chart over the fallback", () => {
