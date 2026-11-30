@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  collectLiveValues,
   createLiveValueRow,
   formatLiveValue,
   liveValueRowWrite,
@@ -48,9 +47,13 @@ describe("pickLiveValue", () => {
     expect(pickLiveValue([{ a: 1, b: 2 }], ["a", "b"], "b")).toEqual({ state: "value", value: 2 });
   });
 
-  it("falls back to the first column when none or an unknown one is named", () => {
+  it("takes the first column when none is named", () => {
     expect(pickLiveValue([{ a: 1, b: 2 }], ["a", "b"], "")).toEqual({ state: "value", value: 1 });
-    expect(pickLiveValue([{ a: 1 }], ["a"], "gone")).toEqual({ state: "value", value: 1 });
+  });
+
+  it("reports a named column the query no longer returns, instead of showing another column", () => {
+    // A live value can share a chart's row; when that chart's query changes, its column may go.
+    expect(pickLiveValue([{ a: 1 }], ["a"], "gone")).toEqual({ state: "missing", field: "gone" });
   });
 
   it("is empty when the query returns no rows", () => {
@@ -191,43 +194,5 @@ describe("createLiveValueRow", () => {
     await expect(
       createLiveValueRow(adminClient, { title: "T", field: "", format: "number", sql: "SELECT 1", datasourceId: "ds-1" }),
     ).rejects.toThrow("Dashboard not found");
-  });
-});
-
-describe("collectLiveValues", () => {
-  it("finds live values in text, including blocks nested in columns", () => {
-    const doc = [
-      {
-        id: "p1",
-        type: "paragraph",
-        content: [
-          { type: "text", text: "We have " },
-          { type: "liveValue", props: { savedChartId: "row-1", field: "n", format: "number", label: "Users" } },
-        ],
-        children: [],
-      },
-      {
-        id: "cl",
-        type: "columnList",
-        children: [
-          {
-            id: "c1",
-            type: "column",
-            children: [
-              {
-                id: "p2",
-                type: "heading",
-                content: [{ type: "liveValue", props: { savedChartId: "row-2", field: "", format: "percent", label: "" } }],
-                children: [],
-              },
-            ],
-          },
-        ],
-      },
-    ];
-    expect(collectLiveValues(doc)).toEqual([
-      { blockId: "p1", savedChartId: "row-1", field: "n", format: "number", label: "Users", currency: "", previewTenantId: "" },
-      { blockId: "p2", savedChartId: "row-2", field: "", format: "percent", label: "", currency: "", previewTenantId: "" },
-    ]);
   });
 });

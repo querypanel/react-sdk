@@ -123,7 +123,7 @@ export function collectChartBlocks(blocks: BlockLike[]): ChartBlock[] {
   return found;
 }
 
-function parseObject(raw: unknown): Record<string, unknown> | null {
+export function parseObject(raw: unknown): Record<string, unknown> | null {
   if (typeof raw !== "string" || !raw) return null;
   try {
     const value = JSON.parse(raw);
@@ -133,7 +133,7 @@ function parseObject(raw: unknown): Record<string, unknown> | null {
   }
 }
 
-function firstDatasource(raw: unknown): string | undefined {
+export function firstDatasource(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   try {
     const ids = JSON.parse(raw);

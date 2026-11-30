@@ -416,12 +416,12 @@ export function DashboardAiEditor({
    */
   const insertLiveValue = useCallback(
     async (insert: LiveValueInsert, options?: { blockId?: string }) => {
-      const savedChartId = await resolveLiveValueRow(chartsClient, insert);
-      const node = liveValueNode(savedChartId, insert);
+      // Check the target before storing a row, so a bad block id leaves no orphan row.
       const target = options?.blockId ? editor.getBlock(options.blockId) : undefined;
-      if (options?.blockId) {
-        if (!target || !Array.isArray(target.content)) return false;
-        editor.updateBlock(target, { content: [...target.content, node] } as never);
+      if (options?.blockId && (!target || !Array.isArray(target.content))) return false;
+      const node = liveValueNode(await resolveLiveValueRow(chartsClient, insert), insert);
+      if (target) {
+        editor.updateBlock(target, { content: [...(target.content as unknown[]), node] } as never);
         return true;
       }
       editor.focus();
