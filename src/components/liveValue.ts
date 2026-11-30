@@ -8,6 +8,8 @@
  */
 import {
   createDashboardChartRow,
+  firstDatasource,
+  parseObject,
   type ChartWrite,
   type DashboardChartsClient,
 } from "./dashboardCharts";
@@ -83,7 +85,10 @@ export async function resolveLiveValueRow(
 }
 
 /** The inline node for a stored live value. */
-export function liveValueNode(savedChartId: string, insert: Omit<LiveValueInsert, "source">) {
+export function liveValueNode(
+  savedChartId: string,
+  insert: Omit<LiveValueInsert, "source">,
+): { type: typeof LIVE_VALUE_TYPE; props: LiveValueProps } {
   return {
     type: LIVE_VALUE_TYPE,
     props: {
@@ -116,9 +121,16 @@ export function liveValueRunPayload(
   };
 }
 
-export type PickedLiveValue = { state: "value"; value: unknown } | { state: "empty" };
+export type PickedLiveValue =
+  | { state: "value"; value: unknown }
+  | { state: "empty" }
+  /** The named column is not in the result (the shared chart's query changed). */
+  | { state: "missing"; field: string };
 
-/** The value to show: `field` of the first row, else its first column. */
+/**
+ * The value to show: `field` of the first row (the first column when none is named). A named
+ * column the result lacks is reported, never swapped for another column's number.
+ */
 export function pickLiveValue(
   rows: Array<Record<string, unknown>>,
   fields: string[],
@@ -127,7 +139,8 @@ export function pickLiveValue(
   const row = rows[0];
   if (!row) return { state: "empty" };
   const columns = fields.length > 0 ? fields : Object.keys(row);
-  const column = field && columns.includes(field) ? field : columns[0];
+  if (field && !columns.includes(field)) return { state: "missing", field };
+  const column = field || columns[0];
   if (column === undefined) return { state: "empty" };
   return { state: "value", value: row[column] };
 }
@@ -173,8 +186,8 @@ export function liveValueRowWrite(input: LiveValueRowInput, tenantOwned: boolean
     },
     datasource_id: input.datasourceId,
   };
-  if (tenantOwned) return queryId ? { ...base, query_id: queryId } : null;
-  if (!sql) return queryId ? { ...base, query_id: queryId } : null;
+  // Tenants store rows from stored queries only; the API refuses their SQL.
+  if (tenantOwned || !sql) return queryId ? { ...base, query_id: queryId } : null;
   return { ...base, sql, sql_params: input.sqlParams ?? {} };
 }
 
@@ -198,26 +211,6 @@ export async function createLiveValueRow(
 
 type ChartBlockLike = { type: string; props?: Record<string, unknown> };
 
-function firstDatasource(raw: unknown): string {
-  if (typeof raw !== "string") return "";
-  try {
-    const ids = JSON.parse(raw);
-    return Array.isArray(ids) && typeof ids[0] === "string" ? ids[0] : "";
-  } catch {
-    return "";
-  }
-}
-
-function parseParams(raw: unknown): Record<string, unknown> {
-  if (typeof raw !== "string" || !raw) return {};
-  try {
-    const value = JSON.parse(raw);
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  } catch {
-    return {};
-  }
-}
-
 /**
  * Where a live value taken from a chart block gets its row: a saved chart shares its row;
  * an unsaved one gives its query for a row of the live value's own.
@@ -228,7 +221,7 @@ export function liveValueSourceFromChartBlock(
   const props = block.props ?? {};
   const saved = typeof props.savedChartId === "string" ? props.savedChartId.trim() : "";
   if (saved) return { savedChartId: saved };
-  const datasourceId = firstDatasource(props.datasourceIds);
+  const datasourceId = firstDatasource(props.datasourceIds) ?? "";
   const sql = typeof props.sql === "string" ? props.sql : "";
   const queryId = typeof props.queryId === "string" ? props.queryId : "";
   if (!datasourceId || (!sql && !queryId)) return null;
@@ -236,45 +229,9 @@ export function liveValueSourceFromChartBlock(
     query: {
       title: typeof props.title === "string" ? props.title : "",
       sql,
-      sqlParams: parseParams(props.sqlParams),
+      sqlParams: parseObject(props.sqlParams) ?? {},
       queryId,
       datasourceId,
     },
   };
-}
-
-type DocBlock = {
-  id?: unknown;
-  type: string;
-  content?: unknown;
-  children?: DocBlock[];
-};
-
-export type LiveValueSummary = LiveValueProps & { blockId: string };
-
-function liveValuePropsOf(raw: Record<string, unknown> | undefined): LiveValueProps {
-  const props = raw ?? {};
-  const text = (key: string) => (typeof props[key] === "string" ? (props[key] as string) : "");
-  return {
-    savedChartId: text("savedChartId"),
-    field: text("field"),
-    format: isLiveValueFormat(props.format) ? props.format : "number",
-    currency: text("currency"),
-    label: text("label"),
-    previewTenantId: text("previewTenantId"),
-  };
-}
-
-/** Live values in document order, with the block that holds each (nested in columns too). */
-export function collectLiveValues(blocks: ReadonlyArray<DocBlock>): LiveValueSummary[] {
-  const found: LiveValueSummary[] = [];
-  for (const block of blocks) {
-    if (Array.isArray(block.content) && typeof block.id === "string") {
-      for (const item of block.content as Array<{ type?: string; props?: Record<string, unknown> }>) {
-        if (item?.type === LIVE_VALUE_TYPE) found.push({ blockId: block.id, ...liveValuePropsOf(item.props) });
-      }
-    }
-    if (Array.isArray(block.children)) found.push(...collectLiveValues(block.children));
-  }
-  return found;
 }

@@ -94,11 +94,10 @@ export function createLiveValueInlineSpec({
             .then(({ rows, fields }) => {
               if (cancelled) return;
               const picked = pickLiveValue(rows, fields, field);
-              setState(
-                picked.state === "empty"
-                  ? { status: "empty" }
-                  : { status: "ready", text: formatLiveValue(picked.value, { format, currency }) },
-              );
+              if (picked.state === "empty") setState({ status: "empty" });
+              else if (picked.state === "missing") {
+                setState({ status: "error", message: `The query no longer returns the column "${picked.field}".` });
+              } else setState({ status: "ready", text: formatLiveValue(picked.value, { format, currency }) });
             })
             .catch((error: unknown) => {
               if (cancelled) return;

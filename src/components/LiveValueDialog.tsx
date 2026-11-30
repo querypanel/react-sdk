@@ -169,7 +169,11 @@ export function LiveValueDialog({
   const fields = preview.status === "ready" ? preview.fields : [];
   const picked = preview.status === "ready" ? pickLiveValue(preview.rows, preview.fields, field) : null;
   const sample =
-    picked?.state === "value" ? formatLiveValue(picked.value, { format, currency }) : picked ? "— (no rows)" : "";
+    picked?.state === "value"
+      ? formatLiveValue(picked.value, { format, currency })
+      : picked?.state === "empty"
+        ? "— (no rows)"
+        : "";
 
   const insert = async () => {
     if (!source) return;
