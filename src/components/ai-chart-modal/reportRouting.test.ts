@@ -92,6 +92,13 @@ describe("dashboard edit requests (QUE-109)", () => {
     expect(route("make this an analysis of churn", true, true)).toBe(false);
   });
 
+  it("find the layout request in a later sentence of the message", () => {
+    expect(looksLikeDashboardEdit("Walk me through Black Friday for Fjellbu. Where did the money come from? Make it a story.")).toBe(true);
+    expect(looksLikeDashboardEdit("Did BF30 pay off? Turn this into an analysis.")).toBe(true);
+    expect(looksLikeDashboardEdit("Where did the money come from? Show me a chart.")).toBe(false);
+    expect(looksLikeDashboardEdit("What changed this week? Make sure it uses net revenue.")).toBe(false);
+  });
+
   it("leave questions and editors without edit support as before", () => {
     expect(looksLikeDashboardEdit("how many workspaces are active?")).toBe(false);
     expect(looksLikeDashboardEdit("key metrics overview")).toBe(false);

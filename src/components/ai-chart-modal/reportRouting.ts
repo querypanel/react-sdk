@@ -55,13 +55,15 @@ const DOCUMENT_NOUN =
   /\b(dashboard|page|story|analysis|layout|section|heading|paragraph|kpis?|row|columns?|chart|table|graph|definitions?|text|sentence)\b/;
 
 /**
- * True when the message asks to build or change the dashboard document ("build a customer health
- * dashboard", "make this an analysis of X", "change the trend chart to monthly"): an editor
+ * True when a sentence of the message asks to build or change the dashboard document ("build a customer
+ * health dashboard", "make this an analysis of X", "Walk me through Q4. Make it a story."): an editor
  * that can apply the agent's edits sends it to the agent, not the chat-only report pipeline.
  */
 export function looksLikeDashboardEdit(text: string): boolean {
-  const normalized = normalize(text);
-  return EDIT_VERB.test(normalized) && DOCUMENT_NOUN.test(normalized);
+  return text
+    .split(/[.!?;:\n]+/)
+    .map(normalize)
+    .some((sentence) => EDIT_VERB.test(sentence) && DOCUMENT_NOUN.test(sentence));
 }
 
 /**
