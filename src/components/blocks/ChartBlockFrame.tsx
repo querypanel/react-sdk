@@ -53,14 +53,15 @@ export function ChartBlockFrame({
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            // Narrow cards (a chart in a column) wrap the actions below the title.
-            flexWrap: "wrap",
+            // One row: the title truncates so the actions stay top right on narrow cards.
             gap: "0.5rem",
             marginBottom: "0.5rem",
             color: colors.text,
           }}
         >
-          <div style={{ fontSize: "0.875rem", fontWeight: 600, minWidth: 0, flex: "1 1 8rem" }}>{title}</div>
+          <div title={title} style={{ fontSize: "0.875rem", fontWeight: 600, minWidth: 0, flex: "1 1 auto", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {title}
+          </div>
           {titleActions ?? (
             <div style={{ fontSize: "0.75rem", color: colors.muted }}>
               {datasourceCount > 0
