@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
 import type { ChartType, ThemeColors } from "../../types";
 import {
   DATE_RANGE_PRESETS,
@@ -95,7 +103,65 @@ type PinnedChartSettingsPanelProps = {
   onMapCountryChange?: (country: string) => void;
   onApply: (options: PinnedChartApplyOptions) => void;
   onClose: () => void;
+  /** The cog that opened the panel; the panel pops up next to it, outside the block. */
+  anchorRef: RefObject<HTMLElement | null>;
 };
+
+const PANEL_WIDTH = 296;
+const GAP = 6;
+const EDGE = 8;
+
+type PanelPosition = { top: number; left: number; width: number; maxHeight: number; fontFamily: string };
+
+/**
+ * Fixed position under the anchor, right-aligned to it, flipped above when there is no room
+ * below, and kept inside the viewport. Fixed + portal so small blocks (metrics, charts in a
+ * column) and scrolling/clipping ancestors cannot squeeze or cut the panel.
+ */
+function usePanelPosition(
+  anchorRef: RefObject<HTMLElement | null>,
+  panelRef: RefObject<HTMLElement | null>,
+): PanelPosition | null {
+  const [position, setPosition] = useState<PanelPosition | null>(null);
+  useLayoutEffect(() => {
+    let frame = 0;
+    const update = () => {
+      const anchor = anchorRef.current;
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = Math.min(PANEL_WIDTH, vw - EDGE * 2);
+      const left = Math.min(Math.max(rect.right - width, EDGE), vw - width - EDGE);
+      const height = panelRef.current?.offsetHeight ?? 0;
+      const below = rect.bottom + GAP;
+      const fitsBelow = below + height <= vh - EDGE;
+      const top = fitsBelow || rect.top - GAP - height < EDGE ? below : rect.top - GAP - height;
+      setPosition({
+        top,
+        left,
+        width,
+        maxHeight: Math.max(vh - top - EDGE, 160),
+        fontFamily: getComputedStyle(anchor).fontFamily,
+      });
+    };
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    };
+    update();
+    // Second pass once the panel has rendered and its height is known.
+    schedule();
+    window.addEventListener("scroll", schedule, true);
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [anchorRef, panelRef]);
+  return position;
+}
 
 /**
  * Overlay panel for a pinned chart: date-range chips + chart-type grid.
@@ -111,8 +177,10 @@ export function PinnedChartSettingsPanel({
   onMapCountryChange,
   onApply,
   onClose,
+  anchorRef,
 }: PinnedChartSettingsPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const position = usePanelPosition(anchorRef, panelRef);
   const [preset, setPreset] = useState<DateRangePreset | "">("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -185,7 +253,9 @@ export function PinnedChartSettingsPanel({
     outline: "none",
   };
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       ref={panelRef}
       role="dialog"
@@ -198,11 +268,17 @@ export function PinnedChartSettingsPanel({
         borderRadius: "0.875rem",
         border: `1px solid ${colors.border}`,
         background: colors.background,
-        position: "absolute",
-        top: "0.35rem",
-        right: "0.35rem",
-        width: "min(18.5rem, calc(100% - 0.7rem))",
-        zIndex: 20,
+        position: "fixed",
+        top: position?.top ?? 0,
+        left: position?.left ?? 0,
+        width: position?.width ?? PANEL_WIDTH,
+        maxHeight: position?.maxHeight,
+        overflowY: "auto",
+        boxSizing: "border-box",
+        fontFamily: position?.fontFamily,
+        // Hidden until the first measurement so it never flashes at the corner.
+        visibility: position ? "visible" : "hidden",
+        zIndex: 1000,
         boxShadow:
           "0 12px 40px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.08)",
         backdropFilter: "blur(10px)",
@@ -413,6 +489,7 @@ export function PinnedChartSettingsPanel({
       >
         Apply changes
       </button>
-    </div>
+    </div>,
+    document.body,
   );
 }

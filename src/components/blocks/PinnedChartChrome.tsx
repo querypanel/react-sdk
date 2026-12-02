@@ -7,6 +7,7 @@ import {
   useState,
   type ButtonHTMLAttributes,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from "react";
 import { MessageSquareIcon } from "lucide-react";
@@ -75,13 +76,15 @@ type SegmentProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "style"> & {
   first?: boolean;
   active?: boolean;
   square?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
   "data-qp-ask-about"?: boolean;
   "data-pinned-chart-controls-trigger"?: string;
 };
 
-function Segment({ colors, first, active, square, disabled, children, ...rest }: SegmentProps) {
+function Segment({ colors, first, active, square, disabled, buttonRef, children, ...rest }: SegmentProps) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       disabled={disabled}
       {...rest}
@@ -134,6 +137,8 @@ type PinnedTitleActionsProps = {
   /** Maps show a snapshot of current status, so a 7d/30d date filter makes no sense there. */
   isMap: boolean;
   onAsk?: () => void;
+  /** The cog; the settings panel anchors to it. */
+  controlsTriggerRef: RefObject<HTMLButtonElement | null>;
 };
 
 /**
@@ -151,6 +156,7 @@ function PinnedTitleActions({
   onDateShortcut,
   isMap,
   onAsk,
+  controlsTriggerRef,
 }: PinnedTitleActionsProps) {
   const groupRef = useRef<HTMLDivElement>(null);
   const cardWidth = useCardWidth(groupRef);
@@ -188,6 +194,7 @@ function PinnedTitleActions({
         colors={colors}
         first={!showAsk && !canUndo && shortcuts.length === 0}
         square
+        buttonRef={controlsTriggerRef}
         disabled={disabled}
         onClick={onToggleControls}
         active={controlsOpen}
@@ -246,6 +253,7 @@ export function usePinnedChartChrome({
 }): { titleActions: ReactNode; controls: ReactNode } {
   const { controlsEnabled, isModifying, canUndo, onApply, onUndo } = modify;
   const [open, setOpen] = useState(false);
+  const controlsTriggerRef = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
   const isDisabled = isModifying || disabled;
 
@@ -263,6 +271,7 @@ export function usePinnedChartChrome({
       controlsOpen={open}
       activeShortcut={activeDateShortcut(sqlParams)}
       isMap={isMap}
+      controlsTriggerRef={controlsTriggerRef}
       onToggleControls={() => setOpen((v) => !v)}
       onUndo={onUndo}
       onDateShortcut={(preset) => {
@@ -296,6 +305,7 @@ export function usePinnedChartChrome({
           }
           onApply={apply}
           onClose={close}
+          anchorRef={controlsTriggerRef}
         />
       ) : null}
       {isModifying ? <PinnedModifyingOverlay colors={colors} /> : null}
