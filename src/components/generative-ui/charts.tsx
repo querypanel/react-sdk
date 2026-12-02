@@ -17,6 +17,7 @@ import {
   Cell,
 } from "recharts";
 import { useThemeContext } from "../../context/ThemeContext";
+import { CardHeader } from "../CardHeader";
 import { useGenerativeUIConfig } from "./provider";
 import {
   chartHintsFromProps,
@@ -215,25 +216,7 @@ function ChartShell({
       }}
     >
       {showHeader ? (
-        <div
-          data-qp-frame="header"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            // One row: the title truncates so the actions stay top right on narrow cards.
-            gap: "0.5rem",
-            marginBottom: "0.5rem",
-            color: colors.text,
-          }}
-        >
-          <div title={title || undefined} style={{ fontSize: "0.875rem", fontWeight: 600, minWidth: 0, flex: "1 1 auto", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {title || ""}
-          </div>
-          {headerActions ? (
-            <div style={{ flexShrink: 0 }}>{headerActions}</div>
-          ) : null}
-        </div>
+        <CardHeader title={title || ""} actions={headerActions} color={colors.text} />
       ) : null}
       {children}
     </div>
@@ -293,19 +276,7 @@ export function MetricCard({
         padding: "1rem",
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "0.5rem",
-        }}
-      >
-        <div title={props.label} style={{ color: colors.muted, fontSize: "0.875rem", minWidth: 0, flex: "1 1 auto", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {props.label}
-        </div>
-        {headerActions ? <div style={{ flexShrink: 0 }}>{headerActions}</div> : null}
-      </div>
+      <CardHeader title={props.label} actions={headerActions} color={colors.muted} variant="label" />
       <div
         style={{
           color: colors.text,

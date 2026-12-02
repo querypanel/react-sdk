@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { ThemeColors } from "../../types";
+import { CardHeader } from "../CardHeader";
 
 /** Card chrome shared by the Dashboard Chart block and the Assistant chat preview. */
 export function ChartBlockFrame({
@@ -47,29 +48,19 @@ export function ChartBlockFrame({
           borderRadius: "0.75rem",
         }}
       >
-        <div
-          data-qp-frame="header"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            // One row: the title truncates so the actions stay top right on narrow cards.
-            gap: "0.5rem",
-            marginBottom: "0.5rem",
-            color: colors.text,
-          }}
-        >
-          <div title={title} style={{ fontSize: "0.875rem", fontWeight: 600, minWidth: 0, flex: "1 1 auto", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {title}
-          </div>
-          {titleActions ?? (
-            <div style={{ fontSize: "0.75rem", color: colors.muted }}>
-              {datasourceCount > 0
-                ? `${datasourceCount} datasource${datasourceCount > 1 ? "s" : ""}`
-                : ""}
-            </div>
-          )}
-        </div>
+        <CardHeader
+          title={title}
+          color={colors.text}
+          actions={
+            titleActions ?? (
+              <div style={{ fontSize: "0.75rem", color: colors.muted }}>
+                {datasourceCount > 0
+                  ? `${datasourceCount} datasource${datasourceCount > 1 ? "s" : ""}`
+                  : ""}
+              </div>
+            )
+          }
+        />
         {error ? (
           <div style={{ marginBottom: "0.5rem", fontSize: "0.75rem", color: colors.error }}>
             {error}

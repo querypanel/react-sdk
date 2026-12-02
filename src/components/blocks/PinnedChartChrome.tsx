@@ -2,7 +2,6 @@
 
 import {
   useCallback,
-  useLayoutEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -18,28 +17,15 @@ import {
   resolveDateRangePreset,
   type DateRangePreset,
 } from "../dateRangePresets";
+import { useElementWidth } from "../useElementWidth";
 import { PinnedChartSettingsPanel } from "./PinnedChartSettingsPanel";
 import type { usePinnedChartBlockModify } from "./usePinnedChartBlockModify";
 
 /** Below this card width the title row shows only undo + cog; the date presets stay in the cog panel. */
 const COMPACT_CARD_WIDTH = 480;
 
-/** Width of the chart card around `ref`, re-measured on resize; null until measured. */
-function useCardWidth(ref: RefObject<HTMLElement | null>): number | null {
-  const [width, setWidth] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const card = ref.current?.closest<HTMLElement>('[data-qp-frame="card"]');
-    if (!card) return;
-    setWidth(card.getBoundingClientRect().width);
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width);
-    });
-    observer.observe(card);
-    return () => observer.disconnect();
-  }, [ref]);
-  return width;
-}
+/** The chart card around the actions; its width decides the compact layout. */
+const closestCard = (el: HTMLElement) => el.closest<HTMLElement>('[data-qp-frame="card"]');
 
 /**
  * One bordered group of segments. The 1px gap shows the group's border-coloured background,
@@ -155,7 +141,7 @@ function PinnedTitleActions({
   controls: TitleControls | null;
 }) {
   const groupRef = useRef<HTMLDivElement>(null);
-  const cardWidth = useCardWidth(groupRef);
+  const cardWidth = useElementWidth(groupRef, closestCard);
   const compact = controls !== null && cardWidth !== null && cardWidth < COMPACT_CARD_WIDTH;
   const shortcuts = !controls || controls.isMap || compact ? [] : DATE_RANGE_SHORTCUTS;
 

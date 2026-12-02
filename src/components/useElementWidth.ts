@@ -1,10 +1,18 @@
 import { useLayoutEffect, useState, type RefObject } from "react";
 
-/** Content width of the referenced element, tracked with a ResizeObserver; null until measured. */
-export function useElementWidth(ref: RefObject<HTMLElement | null>): number | null {
+const self = (el: HTMLElement) => el;
+
+/**
+ * Content width of the referenced element, tracked with a ResizeObserver; null until measured.
+ * `select` measures a related element instead, e.g. the card around it (keep it stable).
+ */
+export function useElementWidth(
+  ref: RefObject<HTMLElement | null>,
+  select: (el: HTMLElement) => HTMLElement | null = self,
+): number | null {
   const [width, setWidth] = useState<number | null>(null);
   useLayoutEffect(() => {
-    const el = ref.current;
+    const el = ref.current ? select(ref.current) : null;
     if (!el) return;
     setWidth(el.getBoundingClientRect().width);
     if (typeof ResizeObserver === "undefined") return;
@@ -13,6 +21,6 @@ export function useElementWidth(ref: RefObject<HTMLElement | null>): number | nu
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref]);
+  }, [ref, select]);
   return width;
 }
