@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { MessageSquareIcon } from "lucide-react";
 import type { ChartType, ThemeColors } from "../../types";
 import {
@@ -12,34 +20,105 @@ import {
 import { PinnedChartSettingsPanel } from "./PinnedChartSettingsPanel";
 import type { usePinnedChartBlockModify } from "./usePinnedChartBlockModify";
 
-/** "Ask about this" shortcut: sits in the title row with the other chart controls. */
-function AskAboutThisButton({
-  style,
-  onAsk,
+/** Below this card width the title row shows only undo + cog; the date presets stay in the cog panel. */
+const COMPACT_CARD_WIDTH = 480;
+
+/** Width of the chart card around `ref`, re-measured on resize; null until measured. */
+function useCardWidth(ref: RefObject<HTMLElement | null>): number | null {
+  const [width, setWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const card = ref.current?.closest<HTMLElement>('[data-qp-frame="card"]');
+    if (!card) return;
+    setWidth(card.getBoundingClientRect().width);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
+}
+
+/** One bordered group; children are `Segment`s separated by dividers. */
+function SegmentGroup({
+  colors,
+  children,
+  groupRef,
 }: {
-  style: CSSProperties;
-  onAsk: () => void;
+  colors: ThemeColors;
+  children: ReactNode;
+  groupRef?: RefObject<HTMLDivElement | null>;
 }) {
+  return (
+    <div
+      ref={groupRef}
+      data-qp-chart-actions
+      style={{
+        display: "inline-flex",
+        alignItems: "stretch",
+        height: "1.75rem",
+        borderRadius: "0.5rem",
+        border: `1px solid ${colors.border}`,
+        background: colors.background,
+        overflow: "hidden",
+        flexShrink: 0,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+type SegmentProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "style"> & {
+  colors: ThemeColors;
+  first?: boolean;
+  active?: boolean;
+  square?: boolean;
+  "data-qp-ask-about"?: boolean;
+  "data-pinned-chart-controls-trigger"?: string;
+};
+
+function Segment({ colors, first, active, square, disabled, children, ...rest }: SegmentProps) {
   return (
     <button
       type="button"
+      disabled={disabled}
+      {...rest}
+      style={{
+        minWidth: "1.75rem",
+        padding: square ? 0 : "0 0.5rem",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        border: "none",
+        borderLeft: first ? "none" : `1px solid ${colors.border}`,
+        background: active ? colors.primary : "transparent",
+        color: active ? "#fff" : colors.text,
+        fontSize: "0.6875rem",
+        fontWeight: 600,
+        cursor: disabled ? "not-allowed" : "pointer",
+        opacity: disabled ? 0.5 : 1,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function AskSegment({ colors, first, onAsk }: { colors: ThemeColors; first?: boolean; onAsk: () => void }) {
+  return (
+    <Segment
+      colors={colors}
+      first={first}
+      square
       onClick={onAsk}
       aria-label="Ask about this chart"
       title="Ask about this chart"
       data-qp-ask-about
-      style={{
-        ...style,
-        width: "1.75rem",
-        padding: 0,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        cursor: "pointer",
-        opacity: 1,
-      }}
     >
       <MessageSquareIcon size={14} aria-hidden="true" />
-    </button>
+    </Segment>
   );
 }
 
@@ -57,7 +136,10 @@ type PinnedTitleActionsProps = {
   onAsk?: () => void;
 };
 
-/** Undo + date shortcuts + cog on the right of a pinned chart's title row. */
+/**
+ * Ask, undo, 7d/30d and the cog as one segmented group on the right of a pinned chart's
+ * title row. Narrow cards keep only undo + cog (the cog panel has every date preset).
+ */
 function PinnedTitleActions({
   colors,
   disabled,
@@ -70,69 +152,53 @@ function PinnedTitleActions({
   isMap,
   onAsk,
 }: PinnedTitleActionsProps) {
-  const buttonStyle = {
-    height: "1.75rem",
-    padding: "0 0.625rem",
-    fontSize: "0.75rem",
-    borderRadius: "0.375rem",
-    border: `1px solid ${colors.border}`,
-    background: colors.background,
-    color: colors.text,
-    cursor: disabled ? "not-allowed" : "pointer",
-    opacity: disabled ? 0.5 : 1,
-  };
+  const groupRef = useRef<HTMLDivElement>(null);
+  const cardWidth = useCardWidth(groupRef);
+  const compact = cardWidth !== null && cardWidth < COMPACT_CARD_WIDTH;
+  const shortcuts = isMap || compact ? [] : DATE_RANGE_SHORTCUTS;
+  const showAsk = Boolean(onAsk) && !compact;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: "0.375rem" }}>
-      {onAsk ? <AskAboutThisButton style={buttonStyle} onAsk={onAsk} /> : null}
+    <SegmentGroup colors={colors} groupRef={groupRef}>
+      {showAsk && onAsk ? <AskSegment colors={colors} first onAsk={onAsk} /> : null}
       {canUndo ? (
-        <button type="button" disabled={disabled} onClick={onUndo} style={buttonStyle}>
+        <Segment colors={colors} first={!showAsk} disabled={disabled} onClick={onUndo}>
           Undo
-        </button>
+        </Segment>
       ) : null}
-      {(isMap ? [] : DATE_RANGE_SHORTCUTS).map((shortcut) => {
+      {shortcuts.map((shortcut, i) => {
         const active = activeShortcut === shortcut.value;
         return (
-          <button
+          <Segment
             key={shortcut.value}
-            type="button"
+            colors={colors}
+            first={!showAsk && !canUndo && i === 0}
+            active={active}
             disabled={disabled}
             aria-pressed={active}
             aria-label={shortcut.label}
+            title={shortcut.label}
             onClick={() => onDateShortcut(shortcut.value)}
-            style={{
-              ...buttonStyle,
-              padding: "0 0.5rem",
-              fontSize: "0.6875rem",
-              fontWeight: 600,
-              border: `1px solid ${active ? colors.primary : colors.border}`,
-              background: active ? colors.primary : colors.background,
-              color: active ? "#fff" : colors.text,
-            }}
           >
             {shortcut.chip}
-          </button>
+          </Segment>
         );
       })}
-      <button
-        type="button"
+      <Segment
+        colors={colors}
+        first={!showAsk && !canUndo && shortcuts.length === 0}
+        square
         disabled={disabled}
         onClick={onToggleControls}
+        active={controlsOpen}
         aria-label={controlsOpen ? "Close chart settings" : "Chart settings"}
+        title="Chart settings"
         aria-expanded={controlsOpen}
         data-pinned-chart-controls-trigger="true"
-        style={{
-          ...buttonStyle,
-          width: "1.75rem",
-          padding: 0,
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-        }}
       >
         <svg
-          width="16"
-          height="16"
+          width="15"
+          height="15"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -144,8 +210,8 @@ function PinnedTitleActions({
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
-      </button>
-    </div>
+      </Segment>
+    </SegmentGroup>
   );
 }
 
@@ -206,16 +272,9 @@ export function usePinnedChartChrome({
       onAsk={onAsk}
     />
   ) : onAsk ? (
-    <AskAboutThisButton
-      onAsk={onAsk}
-      style={{
-        height: "1.75rem",
-        borderRadius: "0.375rem",
-        border: `1px solid ${colors.border}`,
-        background: colors.background,
-        color: colors.text,
-      }}
-    />
+    <SegmentGroup colors={colors}>
+      <AskSegment colors={colors} first onAsk={onAsk} />
+    </SegmentGroup>
   ) : null;
 
   const controls = (
