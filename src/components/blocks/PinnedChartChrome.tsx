@@ -41,7 +41,10 @@ function useCardWidth(ref: RefObject<HTMLElement | null>): number | null {
   return width;
 }
 
-/** One bordered group; children are `Segment`s separated by dividers. */
+/**
+ * One bordered group of segments. The 1px gap shows the group's border-coloured background,
+ * which draws the dividers, so a segment never needs to know its position.
+ */
 function SegmentGroup({
   colors,
   children,
@@ -49,7 +52,7 @@ function SegmentGroup({
 }: {
   colors: ThemeColors;
   children: ReactNode;
-  groupRef?: RefObject<HTMLDivElement | null>;
+  groupRef: RefObject<HTMLDivElement | null>;
 }) {
   return (
     <div
@@ -58,10 +61,11 @@ function SegmentGroup({
       style={{
         display: "inline-flex",
         alignItems: "stretch",
+        gap: "1px",
         height: "1.75rem",
         borderRadius: "0.5rem",
         border: `1px solid ${colors.border}`,
-        background: colors.background,
+        background: colors.border,
         overflow: "hidden",
         flexShrink: 0,
       }}
@@ -73,15 +77,12 @@ function SegmentGroup({
 
 type SegmentProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "style"> & {
   colors: ThemeColors;
-  first?: boolean;
   active?: boolean;
   square?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
-  "data-qp-ask-about"?: boolean;
-  "data-pinned-chart-controls-trigger"?: string;
 };
 
-function Segment({ colors, first, active, square, disabled, buttonRef, children, ...rest }: SegmentProps) {
+function Segment({ colors, active, square, disabled, buttonRef, children, ...rest }: SegmentProps) {
   return (
     <button
       ref={buttonRef}
@@ -95,8 +96,7 @@ function Segment({ colors, first, active, square, disabled, buttonRef, children,
         alignItems: "center",
         justifyContent: "center",
         border: "none",
-        borderLeft: first ? "none" : `1px solid ${colors.border}`,
-        background: active ? colors.primary : "transparent",
+        background: active ? colors.primary : colors.background,
         color: active ? "#fff" : colors.text,
         fontSize: "0.6875rem",
         fontWeight: 600,
@@ -109,115 +109,108 @@ function Segment({ colors, first, active, square, disabled, buttonRef, children,
   );
 }
 
-function AskSegment({ colors, first, onAsk }: { colors: ThemeColors; first?: boolean; onAsk: () => void }) {
-  return (
-    <Segment
-      colors={colors}
-      first={first}
-      square
-      onClick={onAsk}
-      aria-label="Ask about this chart"
-      title="Ask about this chart"
-      data-qp-ask-about
-    >
-      <MessageSquareIcon size={14} aria-hidden="true" />
-    </Segment>
-  );
-}
+const GearIcon = () => (
+  <svg
+    width="15"
+    height="15"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+  </svg>
+);
 
-type PinnedTitleActionsProps = {
-  colors: ThemeColors;
+/** Undo, 7d/30d and the cog: present only when the block's chart controls are enabled. */
+type TitleControls = {
   disabled: boolean;
   canUndo: boolean;
-  controlsOpen: boolean;
+  open: boolean;
   activeShortcut: DateRangePreset | "";
-  onToggleControls: () => void;
-  onUndo: () => void;
-  onDateShortcut: (preset: DateRangePreset) => void;
   /** Maps show a snapshot of current status, so a 7d/30d date filter makes no sense there. */
   isMap: boolean;
-  onAsk?: () => void;
   /** The cog; the settings panel anchors to it. */
-  controlsTriggerRef: RefObject<HTMLButtonElement | null>;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  onToggle: () => void;
+  onUndo: () => void;
+  onDateShortcut: (preset: DateRangePreset) => void;
 };
 
 /**
- * Ask, undo, 7d/30d and the cog as one segmented group on the right of a pinned chart's
- * title row. Narrow cards keep only undo + cog (the cog panel has every date preset).
+ * Ask, undo, 7d/30d and the cog as one segmented group on the right of a chart's title row.
+ * Narrow cards drop Ask and the shortcuts when there is a cog: its panel has every date preset.
  */
 function PinnedTitleActions({
   colors,
-  disabled,
-  canUndo,
-  controlsOpen,
-  activeShortcut,
-  onToggleControls,
-  onUndo,
-  onDateShortcut,
-  isMap,
   onAsk,
-  controlsTriggerRef,
-}: PinnedTitleActionsProps) {
+  controls,
+}: {
+  colors: ThemeColors;
+  onAsk?: () => void;
+  controls: TitleControls | null;
+}) {
   const groupRef = useRef<HTMLDivElement>(null);
   const cardWidth = useCardWidth(groupRef);
-  const compact = cardWidth !== null && cardWidth < COMPACT_CARD_WIDTH;
-  const shortcuts = isMap || compact ? [] : DATE_RANGE_SHORTCUTS;
-  const showAsk = Boolean(onAsk) && !compact;
+  const compact = controls !== null && cardWidth !== null && cardWidth < COMPACT_CARD_WIDTH;
+  const shortcuts = !controls || controls.isMap || compact ? [] : DATE_RANGE_SHORTCUTS;
 
   return (
     <SegmentGroup colors={colors} groupRef={groupRef}>
-      {showAsk && onAsk ? <AskSegment colors={colors} first onAsk={onAsk} /> : null}
-      {canUndo ? (
-        <Segment colors={colors} first={!showAsk} disabled={disabled} onClick={onUndo}>
+      {onAsk && !compact ? (
+        <Segment
+          colors={colors}
+          square
+          onClick={onAsk}
+          aria-label="Ask about this chart"
+          title="Ask about this chart"
+          data-qp-ask-about
+        >
+          <MessageSquareIcon size={14} aria-hidden="true" />
+        </Segment>
+      ) : null}
+      {controls?.canUndo ? (
+        <Segment colors={colors} disabled={controls.disabled} onClick={controls.onUndo}>
           Undo
         </Segment>
       ) : null}
-      {shortcuts.map((shortcut, i) => {
-        const active = activeShortcut === shortcut.value;
+      {shortcuts.map((shortcut) => {
+        const active = controls?.activeShortcut === shortcut.value;
         return (
           <Segment
             key={shortcut.value}
             colors={colors}
-            first={!showAsk && !canUndo && i === 0}
             active={active}
-            disabled={disabled}
+            disabled={controls?.disabled}
             aria-pressed={active}
             aria-label={shortcut.label}
             title={shortcut.label}
-            onClick={() => onDateShortcut(shortcut.value)}
+            onClick={() => controls?.onDateShortcut(shortcut.value)}
           >
             {shortcut.chip}
           </Segment>
         );
       })}
-      <Segment
-        colors={colors}
-        first={!showAsk && !canUndo && shortcuts.length === 0}
-        square
-        buttonRef={controlsTriggerRef}
-        disabled={disabled}
-        onClick={onToggleControls}
-        active={controlsOpen}
-        aria-label={controlsOpen ? "Close chart settings" : "Chart settings"}
-        title="Chart settings"
-        aria-expanded={controlsOpen}
-        data-pinned-chart-controls-trigger="true"
-      >
-        <svg
-          width="15"
-          height="15"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
+      {controls ? (
+        <Segment
+          colors={colors}
+          square
+          buttonRef={controls.triggerRef}
+          disabled={controls.disabled}
+          onClick={controls.onToggle}
+          active={controls.open}
+          aria-label={controls.open ? "Close chart settings" : "Chart settings"}
+          title="Chart settings"
+          aria-expanded={controls.open}
+          data-pinned-chart-controls-trigger="true"
         >
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
-      </Segment>
+          <GearIcon />
+        </Segment>
+      ) : null}
     </SegmentGroup>
   );
 }
@@ -263,28 +256,31 @@ export function usePinnedChartChrome({
     return ok;
   };
 
-  const titleActions = controlsEnabled ? (
-    <PinnedTitleActions
-      colors={colors}
-      disabled={isDisabled}
-      canUndo={canUndo}
-      controlsOpen={open}
-      activeShortcut={activeDateShortcut(sqlParams)}
-      isMap={isMap}
-      controlsTriggerRef={controlsTriggerRef}
-      onToggleControls={() => setOpen((v) => !v)}
-      onUndo={onUndo}
-      onDateShortcut={(preset) => {
-        const range = resolveDateRangePreset(preset);
-        if (range) void apply({ sqlModifications: { dateRange: range } });
-      }}
-      onAsk={onAsk}
-    />
-  ) : onAsk ? (
-    <SegmentGroup colors={colors}>
-      <AskSegment colors={colors} first onAsk={onAsk} />
-    </SegmentGroup>
-  ) : null;
+  const titleActions =
+    controlsEnabled || onAsk ? (
+      <PinnedTitleActions
+        colors={colors}
+        onAsk={onAsk}
+        controls={
+          controlsEnabled
+            ? {
+                disabled: isDisabled,
+                canUndo,
+                open,
+                activeShortcut: activeDateShortcut(sqlParams),
+                isMap,
+                triggerRef: controlsTriggerRef,
+                onToggle: () => setOpen((v) => !v),
+                onUndo,
+                onDateShortcut: (preset) => {
+                  const range = resolveDateRangePreset(preset);
+                  if (range) void apply({ sqlModifications: { dateRange: range } });
+                },
+              }
+            : null
+        }
+      />
+    ) : null;
 
   const controls = (
     <>
